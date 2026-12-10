@@ -1,0 +1,139 @@
+import type { ThemeId } from "@/design-system/themes";
+
+export type WorkspaceId = "command" | "watch" | "video" | "music" | "image" | "pipeline";
+
+export type BotId = "coordinator" | "video" | "music" | "babylon" | "github" | "team";
+
+export type BotPresence = "active" | "working" | "idle";
+
+export type ControlMode = "user" | "guide" | "takeover" | "background";
+
+export type CaptureKind = "video" | "image" | "audio" | "3d";
+
+export type CaptureFilter = "all" | CaptureKind;
+
+export type CaptureStatus = "pending" | "approved" | "revision";
+
+export type JobStatus = "completed" | "queued" | "rendering";
+
+export type PerformanceMode = "ai" | "game";
+
+export type ChatRole = "user" | "assistant" | "system";
+
+export type ChatLine = {
+  id: string;
+  role: ChatRole;
+  author: string;
+  text: string;
+};
+
+export type Capture = {
+  id: string;
+  code: string;
+  title: string;
+  kind: CaptureKind;
+  badge: string;
+  resolution: string;
+  aspect: string;
+  fps: string;
+  playheadSec: number;
+  durationSec: number;
+  status: CaptureStatus;
+  frame: string;
+  visual: "still" | "waveform";
+  note?: string;
+  attachmentName?: string;
+};
+
+export type Job = {
+  id: string;
+  code: string;
+  kindLabel: string;
+  status: JobStatus;
+  progress: number;
+  startMin: number;
+  durationMin: number;
+  lane: number;
+  frame: string;
+  note?: string;
+};
+
+export type TimelineBar = {
+  id: string;
+  code: string;
+  start: number;
+  dur: number;
+  status: JobStatus;
+  lane: number;
+};
+
+export type OverlayState = {
+  targetId: string;
+  badge: string;
+  ripple: true;
+};
+
+export type StudioState = {
+  workspaceId: WorkspaceId;
+  botId: BotId;
+  dockCollapsed: boolean;
+  bottomCollapsed: boolean;
+  themeId: ThemeId;
+  controlMode: ControlMode;
+  overlay: OverlayState | null;
+  agentStep: number;
+  captures: Capture[];
+  activeCaptureId: string;
+  revisionOpen: boolean;
+  revisionDraft: string;
+  revisionAttachmentName: string | null;
+  revisionAttachmentUrl: string | null;
+  jobs: Job[];
+  timeline: TimelineBar[];
+  threads: Record<BotId, ChatLine[]>;
+  composer: string;
+  filter: CaptureFilter;
+  playing: boolean;
+  gpuUtil: number;
+  performanceMode: PerformanceMode;
+  autoRefresh: boolean;
+  backgroundLabel: string;
+  elapsedSec: number;
+  backgroundFocused: boolean;
+  chatMode: "demo" | "live";
+  seq: number;
+};
+
+export type StudioAction =
+  | { type: "selectWorkspace"; workspaceId: WorkspaceId }
+  | { type: "selectBot"; botId: BotId }
+  | { type: "setDockCollapsed"; collapsed: boolean }
+  | { type: "toggleBottom" }
+  | { type: "focusBackground" }
+  | { type: "setTheme"; themeId: ThemeId }
+  | { type: "setFilter"; filter: CaptureFilter }
+  | { type: "selectCapture"; captureId: string }
+  | { type: "stepCapture"; delta: -1 | 1 }
+  | { type: "togglePlay" }
+  | { type: "tickPlayback" }
+  | { type: "setPerformanceMode"; mode: PerformanceMode }
+  | { type: "toggleAutoRefresh" }
+  | { type: "setComposer"; value: string }
+  | { type: "commitUserMessage"; text: string }
+  | { type: "appendLine"; botId: BotId; role: ChatRole; author: string; text: string }
+  | { type: "approveActive" }
+  | { type: "openRevise" }
+  | { type: "closeRevise" }
+  | { type: "setRevisionDraft"; value: string }
+  | { type: "attachScreenshot"; name: string; url: string | null }
+  | { type: "clearAttachment" }
+  | { type: "queueRevision" }
+  | { type: "startGuide" }
+  | { type: "startTakeover" }
+  | { type: "startBackground" }
+  | { type: "tickAgent" }
+  | { type: "takeBackControl" }
+  | { type: "enqueueKind"; kindLabel: string }
+  | { type: "focusJob"; jobId: string }
+  | { type: "tickClock" }
+  | { type: "applySnapshot"; chatMode: "demo" | "live" };

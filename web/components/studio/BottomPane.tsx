@@ -1,0 +1,109 @@
+"use client";
+
+import { TIMELINE_END_MIN, TIMELINE_NOW_MIN, TIMELINE_START_MIN } from "@/lib/studio/catalog";
+import { formatAxisLabel, jobSummary, shortCode } from "@/lib/studio/format";
+
+import { useStudio } from "./studio-context";
+
+const AXIS = [15, 30, 45, 60, 75, 90];
+const SPAN = TIMELINE_END_MIN - TIMELINE_START_MIN;
+
+function leftPercent(minute: number): number {
+  return ((minute - TIMELINE_START_MIN) / SPAN) * 100;
+}
+
+export function BottomPane() {
+  const { state, dispatch } = useStudio();
+  const summary = jobSummary(state.jobs);
+
+  return (
+    <>
+      <section className="aie-bottom" aria-label="Local renders">
+        <div className="aie-queue" data-testid="job-queue">
+          <div className="aie-pane-head">
+            <h2>
+              JOB QUEUE <span>({summary.total})</span>
+            </h2>
+            <p className="aie-kicker">Local Renders</p>
+            <label className="aie-refresh">
+              Auto-refresh
+              <button
+                type="button"
+                className="aie-switch"
+                role="switch"
+                data-on={state.autoRefresh ? "true" : "false"}
+                aria-checked={state.autoRefresh}
+                aria-label="Auto-refresh job queue"
+                onClick={() => dispatch({ type: "toggleAutoRefresh" })}
+              >
+                <span />
+              </button>
+            </label>
+          </div>
+          <div className="aie-jobs">
+            {state.jobs.map((job) => (
+              <button key={job.id} type="button" className="aie-job" title={job.note} onClick={() => dispatch({ type: "focusJob", jobId: job.id })}>
+                <span
+                  className="aie-thumb"
+                  style={{ backgroundImage: "url(/studio/capture-gothic-city.jpg)", backgroundPosition: job.frame }}
+                />
+                <span className="aie-job-copy">
+                  <strong>{job.code}</strong>
+                  <small>{job.kindLabel}</small>
+                </span>
+                <span className="aie-status" data-status={job.status}>
+                  {job.status === "completed" ? "COMPLETED" : job.status === "rendering" ? "RENDERING" : "QUEUED"}
+                </span>
+                <span className="aie-bar" data-status={job.status} aria-hidden="true">
+                  <span style={{ width: `${job.status === "queued" ? 100 : job.progress}%` }} />
+                </span>
+                <span className="aie-pct">{job.progress}%</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="aie-timeline" data-testid="render-timeline">
+          <div className="aie-pane-head">
+            <h2>RENDER TIMELINE</h2>
+            <span className="aie-local-pill" style={{ marginLeft: "auto" }}>
+              Today
+            </span>
+          </div>
+          <div className="aie-tl-chart">
+            <div className="aie-axis">
+              {AXIS.map((minute) => (
+                <span key={minute}>{formatAxisLabel(minute)}</span>
+              ))}
+            </div>
+            <div className="aie-lanes">
+              {state.timeline.map((bar) => {
+                const width = Math.max(4, (bar.dur / SPAN) * 100);
+                return (
+                  <div
+                    key={bar.id}
+                    className="aie-tl-bar"
+                    data-status={bar.status}
+                    style={{ left: `${leftPercent(bar.start)}%`, width: `${width}%`, top: 8 + bar.lane * 28 }}
+                  >
+                    {shortCode(bar.code)}
+                  </div>
+                );
+              })}
+              <div className="aie-now" style={{ left: `${leftPercent(TIMELINE_NOW_MIN)}%` }}>
+                <span>{formatAxisLabel(TIMELINE_NOW_MIN)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <footer className="aie-footer">
+        <span>Local GPU render engine · RTX 3090</span>
+        <span className="aie-footer-stats">
+          <span>{summary.total} JOBS</span>
+          <span className="aie-foot-ok">{summary.completed} COMPLETED</span>
+          <span className="aie-foot-queue">{summary.queued} QUEUED</span>
+        </span>
+      </footer>
+    </>
+  );
+}

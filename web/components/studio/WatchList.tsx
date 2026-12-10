@@ -1,0 +1,342 @@
+"use client";
+
+import Image from "next/image";
+import { useRef, useState } from "react";
+
+import { validateAttachment } from "@/lib/studio/attachments";
+import { formatTimecode } from "@/lib/studio/format";
+import { displayedCapture } from "@/lib/studio/reducer";
+import type { CaptureFilter, CaptureStatus } from "@/lib/studio/types";
+
+import {
+  IconFilter,
+  IconFullscreen,
+  IconHelp,
+  IconMore,
+  IconNext,
+  IconPause,
+  IconPlay,
+  IconPrev,
+  IconSettings,
+  IconThumbDown,
+  IconThumbUp,
+  IconVolume,
+} from "./icons";
+import { useStudio } from "./studio-context";
+
+const FILTERS: { id: CaptureFilter; label: string }[] = [
+  { id: "all", label: "All Types" },
+  { id: "video", label: "Video" },
+  { id: "image", label: "Image" },
+  { id: "audio", label: "Audio" },
+  { id: "3d", label: "3D" },
+];
+
+function reviewLabel(status: CaptureStatus): string {
+  if (status === "approved") return "APPROVED";
+  if (status === "revision") return "REVISION QUEUED";
+  return "IN REVIEW";
+}
+
+export function WatchList() {
+  const { state, dispatch } = useStudio();
+  const capture = displayedCapture(state);
+  const playerRef = useRef<HTMLDivElement>(null);
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [volume, setVolume] = useState(100);
+  const [copied, setCopied] = useState(false);
+  const [attachError, setAttachError] = useState<string | null>(null);
+
+  async function copyCode() {
+    if (!capture) return;
+    try {
+      await navigator.clipboard.writeText(capture.code);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+    setMoreOpen(false);
+  }
+
+  function onAttach(file: File | undefined) {
+    if (!file) return;
+    const problem = validateAttachment(file);
+    if (problem) {
+      setAttachError(problem);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = typeof reader.result === "string" ? reader.result : null;
+      dispatch({ type: "attachScreenshot", name: file.name, url });
+      setAttachError(null);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function fullscreen() {
+    const node = playerRef.current;
+    if (!node) return;
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void node.requestFullscreen();
+  }
+
+  return (
+    <section className="aie-workspace" aria-label="Watch List" data-testid="watch-list">
+      <header className="aie-ws-head">
+        <div>
+          <h1>
+            WATCH LIST
+            <button
+              type="button"
+              className="aie-icon-btn"
+              aria-expanded={helpOpen}
+              aria-label="About Watch List"
+              onClick={() => setHelpOpen((open) => !open)}
+            >
+              <IconHelp size={14} />
+            </button>
+          </h1>
+          <p>Review and approve generated assets</p>
+          {helpOpen ? (
+            <div className="aie-help" role="note">
+              Approve keeps the take. Revise queues a local redo with your note and an optional screenshot. Nothing is published from this studio. Escape returns control during Guide Me or Take Over.
+            </div>
+          ) : null}
+        </div>
+        <div className="aie-ws-tools">
+          <button type="button" className="aie-icon-btn" aria-label="Focus type filter" onClick={() => selectRef.current?.focus()}>
+            <IconFilter size={14} />
+          </button>
+          <div style={{ position: "relative" }}>
+            <button
+              type="button"
+              className="aie-icon-btn"
+              aria-label="More capture actions"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((open) => !open)}
+            >
+              <IconMore size={14} />
+            </button>
+            {moreOpen ? (
+              <div className="aie-menu" role="menu">
+                <button type="button" role="menuitem" onClick={() => void copyCode()}>
+                  {copied ? "Copied asset id" : "Copy asset id"}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    dispatch({ type: "enqueueKind", kindLabel: capture?.kind === "image" ? "Image Render" : "Video Render" });
+                    setMoreOpen(false);
+                  }}
+                >
+                  Queue local render
+                </button>
+              </div>
+            ) : null}
+          </div>
+          <select
+            ref={selectRef}
+            className="aie-select"
+            aria-label="Asset type"
+            data-aie-target="filter"
+            data-testid="type-filter"
+            value={state.filter}
+            onChange={(event) => dispatch({ type: "setFilter", filter: event.target.value as CaptureFilter })}
+          >
+            {FILTERS.map((filter) => (
+              <option key={filter.id} value={filter.id}>
+                {filter.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </header>
+
+      {capture ? (
+        <div className="aie-player" ref={playerRef} data-playing={state.playing ? "true" : "false"}>
+          <div className="aie-stage-still">
+            {capture.visual === "waveform" ? (
+              <div className="aie-waveform" aria-hidden="true">
+                {[18, 32, 48, 26, 64, 40, 22, 52, 30, 44, 20, 36, 58, 24, 42].map((height, index) => (
+                  <span key={index} style={{ height, animationDelay: `${index * 0.08}s` }} />
+                ))}
+              </div>
+            ) : (
+              <Image
+                src="/studio/capture-gothic-city.jpg"
+                alt={`Preview still for ${capture.code}, an armored explorer facing a gothic city at night`}
+                fill
+                priority={capture.id === "cap-0016"}
+                sizes="70vw"
+                style={{ objectFit: "cover", objectPosition: capture.frame }}
+              />
+            )}
+            <div className="aie-still-top">
+              <span style={{ display: "flex", gap: 8 }}>
+                <span className="aie-capture-badge">{capture.badge}</span>
+                {capture.status === "pending" ? null : (
+                  <span className="aie-review-chip" data-status={capture.status}>
+                    {reviewLabel(capture.status)}
+                  </span>
+                )}
+              </span>
+              <div className="aie-still-meta">
+                <div>
+                  {capture.resolution} · {capture.aspect}
+                </div>
+                <div>{capture.fps === "—" ? capture.title : `${capture.fps} FPS`}</div>
+              </div>
+            </div>
+            <div className="aie-scrim">
+              <span className="aie-timecode">
+                {formatTimecode(capture.playheadSec)} / {formatTimecode(capture.durationSec)}
+              </span>
+            </div>
+          </div>
+          <div className="aie-transport">
+            <button type="button" aria-label="Previous capture" onClick={() => dispatch({ type: "stepCapture", delta: -1 })}>
+              <IconPrev />
+            </button>
+            <button
+              type="button"
+              className="aie-play"
+              data-aie-target="play"
+              aria-label={state.playing ? "Pause" : "Play"}
+              aria-pressed={state.playing}
+              onClick={() => dispatch({ type: "togglePlay" })}
+            >
+              {state.playing ? <IconPause /> : <IconPlay />}
+            </button>
+            <button type="button" aria-label="Next capture" onClick={() => dispatch({ type: "stepCapture", delta: 1 })}>
+              <IconNext />
+            </button>
+            <label className="aie-volume">
+              <IconVolume size={15} />
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={volume}
+                aria-label="Volume"
+                onChange={(event) => setVolume(Number(event.target.value))}
+              />
+              {volume}%
+            </label>
+            <button type="button" aria-label="Playback details" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((open) => !open)}>
+              <IconSettings size={15} />
+            </button>
+            <button type="button" aria-label="Fullscreen player" onClick={fullscreen}>
+              <IconFullscreen size={15} />
+            </button>
+            {settingsOpen ? (
+              <div className="aie-pop">
+                <strong>{capture.code}</strong>
+                <p>
+                  {capture.resolution} · {capture.aspect} · {capture.fps} FPS
+                </p>
+                <p>Local playback. No cloud transcode.</p>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <div className="aie-empty">
+          <div>
+            <p>No captures in this type.</p>
+            <button type="button" className="aie-btn" style={{ marginTop: 10 }} onClick={() => dispatch({ type: "setFilter", filter: "all" })}>
+              Show all types
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="aie-decisions">
+        <button
+          type="button"
+          className="aie-decision"
+          data-aie-target="approve"
+          data-testid="approve"
+          disabled={!capture || capture.status === "approved"}
+          onClick={() => dispatch({ type: "approveActive" })}
+        >
+          <IconThumbUp size={22} />
+          <span>
+            <strong>{capture?.status === "approved" ? "APPROVED" : "APPROVE"}</strong>
+            <small>Thumbs Up</small>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="aie-decision"
+          data-tone="danger"
+          data-aie-target="revise"
+          data-testid="revise"
+          disabled={!capture}
+          onClick={() => dispatch({ type: "openRevise" })}
+        >
+          <IconThumbDown size={22} />
+          <span>
+            <strong>REVISE</strong>
+            <small>Thumbs Down</small>
+          </span>
+        </button>
+      </div>
+
+      {state.revisionOpen ? (
+        <form
+          className="aie-revise"
+          data-testid="revision-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            dispatch({ type: "queueRevision" });
+          }}
+        >
+          <label htmlFor="revision-note">Revision note</label>
+          <textarea
+            id="revision-note"
+            data-testid="revision-note"
+            value={state.revisionDraft}
+            placeholder="What should the redo fix?"
+            onChange={(event) => dispatch({ type: "setRevisionDraft", value: event.target.value })}
+          />
+          <div className="aie-revise-actions">
+            <label className="aie-file">
+              Attach screenshot
+              <input
+                type="file"
+                accept="image/*"
+                data-testid="revision-file"
+                onChange={(event) => onAttach(event.target.files?.[0])}
+              />
+            </label>
+            <button type="submit" className="aie-btn aie-btn-primary" data-testid="queue-redo" disabled={!state.revisionDraft.trim()}>
+              Queue redo
+            </button>
+            <button type="button" className="aie-btn" onClick={() => dispatch({ type: "closeRevise" })}>
+              Cancel
+            </button>
+          </div>
+          {state.revisionAttachmentName ? (
+            <div className="aie-attach-preview">
+              {state.revisionAttachmentUrl ? (
+                // Local data URLs are not valid next/image sources.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={state.revisionAttachmentUrl} alt="Attached screenshot preview" />
+              ) : null}
+              <span>{state.revisionAttachmentName}</span>
+              <button type="button" className="aie-btn" onClick={() => dispatch({ type: "clearAttachment" })}>
+                Remove
+              </button>
+            </div>
+          ) : null}
+          {attachError ? <p className="aie-error">{attachError}</p> : null}
+        </form>
+      ) : null}
+    </section>
+  );
+}

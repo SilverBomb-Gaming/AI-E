@@ -2,11 +2,12 @@ import Link from "next/link";
 
 const links = [
   { href: "/", label: "Demo" },
+  { href: "/studio", label: "Studio" },
   { href: "/analyze", label: "Unity analysis" },
   { href: "/upgrade", label: "Premium preview" },
 ] as const;
 
-export function SiteNav({ current }: { current: "demo" | "analyze" | "upgrade" }) {
+export function SiteNav({ current }: { current: "demo" | "studio" | "analyze" | "upgrade" }) {
   return (
     <header className="relative z-10 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 pt-6 lg:px-10">
       <Link href="/" className="headline shrink-0 whitespace-nowrap text-lg font-semibold tracking-tight text-ink">
@@ -16,6 +17,7 @@ export function SiteNav({ current }: { current: "demo" | "analyze" | "upgrade" }
         {links.map((link) => {
           const active =
             (current === "demo" && link.href === "/") ||
+            (current === "studio" && link.href === "/studio") ||
             (current === "analyze" && link.href === "/analyze") ||
             (current === "upgrade" && link.href === "/upgrade");
           return (
