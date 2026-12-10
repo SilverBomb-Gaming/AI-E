@@ -29,6 +29,12 @@ Demo mode is the default. It works with no API keys. If `OPENAI_API_KEY` is set,
 
 The Unity issue-analysis form still lives at `/analyze`. It is a separate first-pass diagnosis surface, not the full local agent.
 
+## AI-E Studio
+
+`/studio` is the Pro Studio Workstation: Watch List review, the bot team, a persistent agent dock, and the local render queue. It shares one token set in `web/design-system/` so themes can change without rewriting components. Guide Me, Take Over, and Background are available from the dock. With no API key, chat and Command use the same local `plan_bounded_request` tool as the public spine.
+
+Open [http://127.0.0.1:3000/studio](http://127.0.0.1:3000/studio) after `npm run dev` in `web/`. Tokens, themes, and how to add a workspace or bot are documented in [docs/design-system.md](docs/design-system.md).
+
 ## Run locally
 
 Requires Node.js 20+.
@@ -114,6 +120,7 @@ The public spine is intentionally thin. It reuses the existing `web/` Next.js ap
 **Shipped here**
 
 - Public chat UI
+- AI-E Studio workstation at `/studio` (design tokens, Watch List, bot dock, local queue)
 - One working tool: `plan_bounded_request`
 - Demo mode with no private keys
 - Optional live LLM path

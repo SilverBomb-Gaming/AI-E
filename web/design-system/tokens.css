@@ -1,0 +1,119 @@
+/*
+  AI-E design tokens.
+
+  Every theme block is self-contained. Components must consume var(--aie-*)
+  and must not invent a second palette. Add a theme by copying a block,
+  then register it in themes.ts. See docs/design-system.md.
+*/
+
+.aie-studio,
+.aie-studio[data-theme="pro-studio"] {
+  --aie-bg: #141519;
+  --aie-bg-elevated: #1B1D23;
+  --aie-bg-panel: #17191e;
+  --aie-bg-sunken: #101114;
+  --aie-bg-input: #12141a;
+  --aie-nav-active: rgba(229, 154, 43, 0.14);
+  --aie-border: rgba(255, 255, 255, 0.08);
+  --aie-border-strong: rgba(255, 255, 255, 0.14);
+  --aie-border-width: 1px;
+  --aie-text: #e7e5e0;
+  --aie-text-strong: #f4f2ed;
+  --aie-text-muted: #a7abb3;
+  --aie-text-faint: #7c818c;
+  --aie-accent: #E59A2B;
+  --aie-accent-strong: #f0b14a;
+  --aie-accent-soft: rgba(229, 154, 43, 0.16);
+  --aie-accent-glow: rgba(229, 154, 43, 0.48);
+  --aie-accent-line: rgba(229, 154, 43, 0.62);
+  --aie-on-accent: #1a1208;
+  --aie-success: #3ddc97;
+  --aie-success-soft: rgba(61, 220, 151, 0.16);
+  --aie-danger: #f05252;
+  --aie-danger-soft: rgba(240, 82, 82, 0.16);
+  --aie-idle: #6a707b;
+  --aie-shadow: 0 16px 40px rgba(0, 0, 0, 0.38);
+  --aie-radius-sm: 6px;
+  --aie-radius-md: 8px;
+  --aie-radius-lg: 12px;
+  --aie-font-sans: var(--font-studio-sans), Inter, "Segoe UI", sans-serif;
+  --aie-font-mono: var(--font-studio-mono), "IBM Plex Mono", ui-monospace, monospace;
+  --aie-topbar-h: 52px;
+  --aie-sidebar-w: 232px;
+  --aie-dock-w: 316px;
+  color-scheme: dark;
+}
+
+.aie-studio[data-theme="precision-minimal"] {
+  --aie-bg: #0c0f14;
+  --aie-bg-elevated: #131820;
+  --aie-bg-panel: #10151c;
+  --aie-bg-sunken: #090c11;
+  --aie-bg-input: #0d1218;
+  --aie-nav-active: rgba(60, 180, 255, 0.14);
+  --aie-border: rgba(186, 220, 255, 0.1);
+  --aie-border-strong: rgba(186, 220, 255, 0.18);
+  --aie-border-width: 1px;
+  --aie-text: #e7eef6;
+  --aie-text-strong: #f5f9fc;
+  --aie-text-muted: #a9b6c6;
+  --aie-text-faint: #748297;
+  --aie-accent: #3cb4ff;
+  --aie-accent-strong: #7ccfff;
+  --aie-accent-soft: rgba(60, 180, 255, 0.16);
+  --aie-accent-glow: rgba(60, 180, 255, 0.46);
+  --aie-accent-line: rgba(60, 180, 255, 0.7);
+  --aie-on-accent: #041018;
+  --aie-success: #3ddcb4;
+  --aie-success-soft: rgba(61, 220, 180, 0.16);
+  --aie-danger: #ff5d73;
+  --aie-danger-soft: rgba(255, 93, 115, 0.16);
+  --aie-idle: #667486;
+  --aie-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  --aie-radius-sm: 6px;
+  --aie-radius-md: 8px;
+  --aie-radius-lg: 12px;
+  --aie-font-sans: var(--font-studio-sans), Inter, "Segoe UI", sans-serif;
+  --aie-font-mono: var(--font-studio-mono), "IBM Plex Mono", ui-monospace, monospace;
+  --aie-topbar-h: 52px;
+  --aie-sidebar-w: 232px;
+  --aie-dock-w: 316px;
+  color-scheme: dark;
+}
+
+.aie-studio[data-theme="silverbomb-flagship"] {
+  --aie-bg: #141618;
+  --aie-bg-elevated: #1c1f22;
+  --aie-bg-panel: #181b1e;
+  --aie-bg-sunken: #0e1012;
+  --aie-bg-input: #121416;
+  --aie-nav-active: rgba(228, 87, 46, 0.16);
+  --aie-border: rgba(255, 236, 228, 0.08);
+  --aie-border-strong: rgba(255, 236, 228, 0.16);
+  --aie-border-width: 1px;
+  --aie-text: #f3ede8;
+  --aie-text-strong: #fff8f4;
+  --aie-text-muted: #c3b8b2;
+  --aie-text-faint: #8d827c;
+  --aie-accent: #e4572e;
+  --aie-accent-strong: #ff7a4d;
+  --aie-accent-soft: rgba(228, 87, 46, 0.18);
+  --aie-accent-glow: rgba(228, 87, 46, 0.5);
+  --aie-accent-line: rgba(228, 87, 46, 0.72);
+  --aie-on-accent: #1a0c08;
+  --aie-success: #46d6a0;
+  --aie-success-soft: rgba(70, 214, 160, 0.16);
+  --aie-danger: #ff4d4d;
+  --aie-danger-soft: rgba(255, 77, 77, 0.16);
+  --aie-idle: #746c68;
+  --aie-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+  --aie-radius-sm: 6px;
+  --aie-radius-md: 8px;
+  --aie-radius-lg: 12px;
+  --aie-font-sans: var(--font-studio-sans), Inter, "Segoe UI", sans-serif;
+  --aie-font-mono: var(--font-studio-mono), "IBM Plex Mono", ui-monospace, monospace;
+  --aie-topbar-h: 52px;
+  --aie-sidebar-w: 232px;
+  --aie-dock-w: 316px;
+  color-scheme: dark;
+}
