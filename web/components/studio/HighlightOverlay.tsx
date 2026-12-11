@@ -40,12 +40,21 @@ export function HighlightOverlay({
           setCluster((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
         }
       }
-      const target = document.querySelector(`[data-aie-target="${CSS.escape(overlay.targetId)}"]`);
-      if (!(target instanceof HTMLElement)) {
+      const nodes = document.querySelectorAll(`[data-aie-target="${CSS.escape(overlay.targetId)}"]`);
+      let target: HTMLElement | null = null;
+      let rect = new DOMRect();
+      for (const node of nodes) {
+        if (!(node instanceof HTMLElement)) continue;
+        const nextRect = node.getBoundingClientRect();
+        if (nextRect.width <= 0 || nextRect.height <= 0) continue;
+        target = node;
+        rect = nextRect;
+        break;
+      }
+      if (!target) {
         setBox(null);
         return;
       }
-      const rect = target.getBoundingClientRect();
       const next = { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
       if (studioChrome(nextViewport.width) === "stacked" && !isTargetFullyVisible(next, nextViewport, 12)) {
         const attempts = scrollAttempts.current[overlay.targetId] ?? 0;

@@ -99,3 +99,54 @@ export function placeWorkstationBadge(box: OverlayBox, viewport: Viewport): { to
   const above = box.top - 40;
   return { top: above > 8 ? above : box.top + box.height + 8, left };
 }
+
+export type AnchoredPanelPlacement = {
+  top: number;
+  left: number;
+  width: number;
+  maxHeight: number;
+};
+
+/**
+ * Pin a menu, popover, or tooltip to an anchor and keep it inside the viewport.
+ * `end` lines the panel up with the anchor's right edge (overflow menus).
+ * `start` lines it up with the anchor's left edge (help notes).
+ * Either side shifts inward, and the width shrinks, before the panel can cross
+ * the screen edge.
+ */
+export function placeAnchoredPanel(
+  anchor: OverlayBox,
+  viewport: Viewport,
+  preferred: { width: number; height?: number },
+  options?: { margin?: number; align?: "start" | "end"; gap?: number },
+): AnchoredPanelPlacement {
+  const margin = options?.margin ?? 12;
+  const align = options?.align ?? "end";
+  const gap = options?.gap ?? 6;
+  const preferredHeight = Math.max(44, preferred.height ?? 160);
+  const safeWidth = Math.max(0, viewport.width - margin * 2);
+  const width = Math.min(Math.max(0, preferred.width), safeWidth);
+  const minLeft = margin;
+  const maxLeft = Math.max(margin, viewport.width - margin - width);
+  const aligned = align === "end" ? anchor.left + anchor.width - width : anchor.left;
+  const left = Math.min(Math.max(aligned, minLeft), maxLeft);
+
+  const belowTop = anchor.top + anchor.height + gap;
+  const spaceBelow = viewport.height - margin - belowTop;
+  const spaceAbove = anchor.top - gap - margin;
+  let top = belowTop;
+  if (spaceBelow < Math.min(preferredHeight, 96) && spaceAbove > spaceBelow) {
+    const aboveHeight = Math.min(preferredHeight, Math.max(44, spaceAbove));
+    top = Math.max(margin, anchor.top - gap - aboveHeight);
+  }
+  const maxTop = Math.max(margin, viewport.height - margin - 44);
+  if (top > maxTop) top = maxTop;
+  if (top < margin) top = margin;
+
+  return {
+    top,
+    left,
+    width,
+    maxHeight: Math.max(44, viewport.height - margin - top),
+  };
+}

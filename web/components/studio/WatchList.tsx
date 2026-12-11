@@ -23,6 +23,7 @@ import {
   IconVolume,
 } from "./icons";
 import { useStudio } from "./studio-context";
+import { useAnchoredOverlay, useDismissOnOutside } from "./useAnchoredOverlay";
 
 const FILTERS: { id: CaptureFilter; label: string }[] = [
   { id: "all", label: "All Types" },
@@ -152,9 +153,26 @@ export function WatchList() {
   const capture = displayedCapture(state);
   const playerRef = useRef<HTMLDivElement>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
+  const helpRootRef = useRef<HTMLDivElement>(null);
+  const helpButtonRef = useRef<HTMLButtonElement>(null);
+  const moreRootRef = useRef<HTMLDivElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const filterRootRef = useRef<HTMLDivElement>(null);
+  const filterButtonRef = useRef<HTMLButtonElement>(null);
+  const playbackRootRef = useRef<HTMLSpanElement>(null);
+  const playbackButtonRef = useRef<HTMLButtonElement>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const helpStyle = useAnchoredOverlay(helpOpen, helpButtonRef, { width: 320, align: "start", height: 140 });
+  const moreStyle = useAnchoredOverlay(moreOpen, moreButtonRef, { width: 220, align: "end", height: 112 });
+  const filterStyle = useAnchoredOverlay(filterOpen, filterButtonRef, { width: 200, align: "end", height: 220 });
+  const playbackStyle = useAnchoredOverlay(settingsOpen, playbackButtonRef, { width: 240, align: "end", height: 120 });
+  useDismissOnOutside(helpOpen, helpRootRef, () => setHelpOpen(false));
+  useDismissOnOutside(moreOpen, moreRootRef, () => setMoreOpen(false));
+  useDismissOnOutside(filterOpen, filterRootRef, () => setFilterOpen(false));
+  useDismissOnOutside(settingsOpen, playbackRootRef, () => setSettingsOpen(false));
   const [volume, setVolume] = useState(100);
   const [copied, setCopied] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
@@ -194,45 +212,82 @@ export function WatchList() {
     else void node.requestFullscreen();
   }
 
+  function openTypeFilter() {
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      setFilterOpen((open) => !open);
+      setMoreOpen(false);
+      setHelpOpen(false);
+      return;
+    }
+    const node = selectRef.current;
+    if (node && typeof node.showPicker === "function") {
+      try {
+        node.showPicker();
+        return;
+      } catch {
+        // showPicker throws if the browser rejects it; focus still opens the control.
+      }
+    }
+    node?.focus();
+  }
+
   return (
     <section className="aie-workspace" aria-label="Watch List" data-testid="watch-list">
       <header className="aie-ws-head">
-        <div>
+        <div ref={helpRootRef}>
           <h1>
             WATCH LIST
             <button
               type="button"
+              ref={helpButtonRef}
               className="aie-icon-btn"
               aria-expanded={helpOpen}
               aria-label="About Watch List"
-              onClick={() => setHelpOpen((open) => !open)}
+              onClick={() => {
+                setHelpOpen((open) => !open);
+                setMoreOpen(false);
+                setFilterOpen(false);
+              }}
             >
               <IconHelp size={14} />
             </button>
           </h1>
           <p>Review and approve generated assets</p>
           {helpOpen ? (
-            <div className="aie-help" role="note">
+            <div className="aie-help" role="note" style={helpStyle}>
               Approve keeps the take. Revise queues a local redo with your note and an optional screenshot. Nothing is published from this studio. Escape returns control during Guide Me or Take Over.
             </div>
           ) : null}
         </div>
         <div className="aie-ws-tools">
-          <button type="button" className="aie-icon-btn" aria-label="Focus type filter" onClick={() => selectRef.current?.focus()}>
+          <button
+            type="button"
+            className="aie-icon-btn"
+            aria-label="Focus type filter"
+            aria-expanded={filterOpen}
+            aria-controls="asset-type-menu"
+            onClick={openTypeFilter}
+          >
             <IconFilter size={14} />
           </button>
-          <div style={{ position: "relative" }}>
+          <div className="aie-anchor" ref={moreRootRef}>
             <button
               type="button"
+              ref={moreButtonRef}
               className="aie-icon-btn"
               aria-label="More capture actions"
               aria-expanded={moreOpen}
-              onClick={() => setMoreOpen((open) => !open)}
+              aria-haspopup="menu"
+              onClick={() => {
+                setMoreOpen((open) => !open);
+                setFilterOpen(false);
+                setHelpOpen(false);
+              }}
             >
               <IconMore size={14} />
             </button>
             {moreOpen ? (
-              <div className="aie-menu" role="menu">
+              <div className="aie-menu" role="menu" style={moreStyle}>
                 <button type="button" role="menuitem" onClick={() => void copyCode()}>
                   {copied ? "Copied asset id" : "Copy asset id"}
                 </button>
@@ -249,9 +304,46 @@ export function WatchList() {
               </div>
             ) : null}
           </div>
+          <div className="aie-anchor aie-filter-pop" ref={filterRootRef}>
+            <button
+              type="button"
+              ref={filterButtonRef}
+              className="aie-select aie-select-custom"
+              aria-haspopup="listbox"
+              aria-expanded={filterOpen}
+              aria-controls="asset-type-menu"
+              data-aie-target="filter"
+              data-testid="type-filter-mobile"
+              onClick={() => {
+                setFilterOpen((open) => !open);
+                setMoreOpen(false);
+                setHelpOpen(false);
+              }}
+            >
+              {FILTERS.find((filter) => filter.id === state.filter)?.label ?? "All Types"}
+            </button>
+            {filterOpen ? (
+              <div className="aie-menu" id="asset-type-menu" role="listbox" aria-label="Asset type" style={filterStyle}>
+                {FILTERS.map((filter) => (
+                  <button
+                    key={filter.id}
+                    type="button"
+                    role="option"
+                    aria-selected={filter.id === state.filter}
+                    onClick={() => {
+                      dispatch({ type: "setFilter", filter: filter.id });
+                      setFilterOpen(false);
+                    }}
+                  >
+                    {filter.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
           <select
             ref={selectRef}
-            className="aie-select"
+            className="aie-select aie-select-native"
             aria-label="Asset type"
             data-aie-target="filter"
             data-testid="type-filter"
@@ -328,21 +420,29 @@ export function WatchList() {
               />
               {volume}%
             </label>
-            <button type="button" aria-label="Playback details" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((open) => !open)}>
-              <IconSettings size={15} />
-            </button>
+            <span ref={playbackRootRef}>
+              <button
+                type="button"
+                ref={playbackButtonRef}
+                aria-label="Playback details"
+                aria-expanded={settingsOpen}
+                onClick={() => setSettingsOpen((open) => !open)}
+              >
+                <IconSettings size={15} />
+              </button>
+              {settingsOpen ? (
+                <div className="aie-pop" style={playbackStyle}>
+                  <strong>{capture.code}</strong>
+                  <p>
+                    {capture.resolution} · {capture.aspect} · {capture.fps} FPS
+                  </p>
+                  <p>Local playback. No cloud transcode.</p>
+                </div>
+              ) : null}
+            </span>
             <button type="button" aria-label="Fullscreen player" onClick={fullscreen}>
               <IconFullscreen size={15} />
             </button>
-            {settingsOpen ? (
-              <div className="aie-pop">
-                <strong>{capture.code}</strong>
-                <p>
-                  {capture.resolution} · {capture.aspect} · {capture.fps} FPS
-                </p>
-                <p>Local playback. No cloud transcode.</p>
-              </div>
-            ) : null}
           </div>
         </div>
       ) : (
