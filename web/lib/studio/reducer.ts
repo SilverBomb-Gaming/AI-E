@@ -53,6 +53,7 @@ export function createInitialState(): StudioState {
     backgroundFocused: false,
     chatMode: "demo",
     seq: 100,
+    mobileSheet: "closed",
   };
 }
 
@@ -126,11 +127,32 @@ function overlayFrom(step: { targetId: string; badge: string } | undefined): Stu
 export function studioReducer(state: StudioState, action: StudioAction): StudioState {
   switch (action.type) {
     case "selectWorkspace":
-      return { ...state, workspaceId: action.workspaceId };
+      return { ...state, workspaceId: action.workspaceId, mobileSheet: "closed" };
     case "selectBot":
-      return { ...state, botId: action.botId, dockCollapsed: false };
+      return { ...state, botId: action.botId, dockCollapsed: false, mobileSheet: "closed" };
     case "setDockCollapsed":
-      return { ...state, dockCollapsed: action.collapsed, backgroundFocused: action.collapsed ? false : state.backgroundFocused };
+      return {
+        ...state,
+        dockCollapsed: action.collapsed,
+        backgroundFocused: action.collapsed ? false : state.backgroundFocused,
+        mobileSheet: action.collapsed && state.mobileSheet === "chat" ? "closed" : state.mobileSheet,
+      };
+    case "toggleMobileSheet": {
+      const opening = state.mobileSheet !== action.sheet;
+      return {
+        ...state,
+        mobileSheet: opening ? action.sheet : "closed",
+        dockCollapsed: opening && action.sheet === "chat" ? false : state.dockCollapsed,
+      };
+    }
+    case "openMobileSheet":
+      return {
+        ...state,
+        mobileSheet: action.sheet,
+        dockCollapsed: action.sheet === "chat" ? false : state.dockCollapsed,
+      };
+    case "closeMobileSheet":
+      return { ...state, mobileSheet: "closed" };
     case "toggleBottom":
       return { ...state, bottomCollapsed: !state.bottomCollapsed };
     case "focusBackground":

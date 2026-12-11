@@ -73,6 +73,8 @@ export type OverlayState = {
   ripple: true;
 };
 
+export type MobileSheet = "closed" | "nav" | "chat";
+
 export type StudioState = {
   workspaceId: WorkspaceId;
   botId: BotId;
@@ -102,6 +104,7 @@ export type StudioState = {
   backgroundFocused: boolean;
   chatMode: "demo" | "live";
   seq: number;
+  mobileSheet: MobileSheet;
 };
 
 export type StudioAction =
@@ -136,4 +139,7 @@ export type StudioAction =
   | { type: "enqueueKind"; kindLabel: string }
   | { type: "focusJob"; jobId: string }
   | { type: "tickClock" }
-  | { type: "applySnapshot"; chatMode: "demo" | "live" };
+  | { type: "applySnapshot"; chatMode: "demo" | "live" }
+  | { type: "toggleMobileSheet"; sheet: Exclude<MobileSheet, "closed"> }
+  | { type: "openMobileSheet"; sheet: Exclude<MobileSheet, "closed"> }
+  | { type: "closeMobileSheet" };

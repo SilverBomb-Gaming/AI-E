@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 
+import { authorFor } from "@/lib/studio/catalog";
 import { formatElapsed } from "@/lib/studio/format";
 import { topBots } from "@/lib/studio/reducer";
 
-import { IconClose, IconLogo, IconMinus, IconSquare } from "./icons";
+import { IconChat, IconClose, IconLogo, IconMinus, IconPanels, IconSquare } from "./icons";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { useStudio } from "./studio-context";
 
 export function TopBar() {
   const { state, dispatch } = useStudio();
   const elapsed = formatElapsed(state.elapsedSec);
+  const author = authorFor(state.botId);
 
   function toggleFullscreen() {
     if (document.fullscreenElement) {
@@ -38,7 +40,12 @@ export function TopBar() {
         data-testid="status-pill"
         aria-pressed={state.backgroundFocused}
         aria-label={`${state.backgroundLabel}. Elapsed ${elapsed}. Focus background activity.`}
-        onClick={() => dispatch({ type: "focusBackground" })}
+        onClick={() => {
+          dispatch({ type: "focusBackground" });
+          if (window.matchMedia("(max-width: 1023px)").matches) {
+            dispatch({ type: "openMobileSheet", sheet: "chat" });
+          }
+        }}
       >
         <span className="aie-mini-mark">
           <IconLogo size={11} />
@@ -71,6 +78,41 @@ export function TopBar() {
         </button>
         <Link href="/" className="aie-close" aria-label="Close studio and return to the public demo">
           <IconClose size={14} />
+        </Link>
+      </div>
+      <div className="aie-mobile-nav">
+        <button
+          type="button"
+          className="aie-mobile-toggle"
+          data-testid="mobile-nav-toggle"
+          aria-expanded={state.mobileSheet === "nav"}
+          aria-controls="studio-nav-drawer"
+          onClick={() => dispatch({ type: "toggleMobileSheet", sheet: "nav" })}
+        >
+          <IconPanels size={16} />
+          <span className="aie-mobile-toggle-copy">
+            <span>Workspaces</span>
+            <small>Bot Team</small>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="aie-mobile-toggle"
+          data-testid="mobile-chat-toggle"
+          aria-expanded={state.mobileSheet === "chat"}
+          aria-controls="studio-chat-drawer"
+          onClick={() => dispatch({ type: "toggleMobileSheet", sheet: "chat" })}
+        >
+          <IconChat size={16} />
+          <span className="aie-mobile-toggle-copy">
+            <span>Agent Chat</span>
+            <small>
+              {author} · RTX 3090
+            </small>
+          </span>
+        </button>
+        <Link href="/" className="aie-mobile-close" aria-label="Close studio and return to the public demo">
+          <IconClose size={16} />
         </Link>
       </div>
     </header>
