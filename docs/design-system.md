@@ -53,6 +53,20 @@ Guide Me draws the amber (or theme accent) focus ring, click ripple, and badge, 
 
 `/studio?mode=guide`, `?mode=takeover`, and `?mode=background` start those states for QC.
 
+### Small screens
+
+Below `1024px` the same tokens and components stack into a scrolling page (`min-height: 100dvh`, `overflow-y: auto`, `overflow-x: hidden`). The workstation grid, `1180px` minimum width, and pane proportions are unchanged at `1024px` and above.
+
+- The sticky header keeps the logo, a condensed background status pill, the Theme switcher, and thumb-sized **Workspaces / Bot Team** and **Agent Chat** toggles. Those open slide-over drawers. Choosing a workspace or bot closes the drawer and keeps the same thread and workspace pairing as the desktop sidebar.
+- The center column is the active workspace, then Job Queue, then Render Timeline. Approve and Revise share the row. The timeline pans horizontally inside its own scroller.
+- Guide Me / Take Over clamps the focus ring, ripple, badge, and Take Back Control control inside the viewport and scrolls the target into view. A composer step opens the chat drawer so the highlight stays on screen.
+
+![Studio on a phone](screenshots/studio-mobile-main.png)
+
+![Workspaces drawer](screenshots/studio-mobile-nav.png)
+
+![Agent chat drawer](screenshots/studio-mobile-chat.png)
+
 ## Local data
 
 `GET /api/studio/snapshot` reports the demo catalog plus the existing spine mode (`demo` or `live`). The page renders that same catalog immediately, so the workstation still works if the request fails. Coordinator and Team Chat post to the existing `POST /api/chat` route, which uses `plan_bounded_request` with no API key. Other bots answer from `localBotReply`. Command runs `planBoundedRequest` in the browser. No drive-letter paths belong in this UI.

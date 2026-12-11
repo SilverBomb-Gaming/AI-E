@@ -187,3 +187,52 @@ test("enqueue and focus job keep the bot and open the matching capture", () => {
   assert.equal(focused.activeCaptureId, "cap-0018");
   assert.equal(focused.botId, "coordinator");
 });
+
+test("mobile drawers toggle, close on workspace or bot selection, and keep the synced thread", () => {
+  const start = createInitialState();
+  assert.equal(start.mobileSheet, "closed");
+
+  const nav = studioReducer(start, { type: "toggleMobileSheet", sheet: "nav" });
+  assert.equal(nav.mobileSheet, "nav");
+  assert.equal(nav.workspaceId, "watch");
+  assert.equal(nav.botId, "coordinator");
+
+  const chatInstead = studioReducer(nav, { type: "toggleMobileSheet", sheet: "chat" });
+  assert.equal(chatInstead.mobileSheet, "chat");
+  assert.equal(chatInstead.dockCollapsed, false);
+  assert.equal(chatInstead.threads.coordinator.length, start.threads.coordinator.length);
+
+  const closed = studioReducer(chatInstead, { type: "toggleMobileSheet", sheet: "chat" });
+  assert.equal(closed.mobileSheet, "closed");
+  assert.equal(closed.workspaceId, "watch");
+  assert.equal(closed.botId, "coordinator");
+
+  const pipeline = studioReducer(studioReducer(closed, { type: "openMobileSheet", sheet: "nav" }), {
+    type: "selectWorkspace",
+    workspaceId: "pipeline",
+  });
+  assert.equal(pipeline.mobileSheet, "closed");
+  assert.equal(pipeline.workspaceId, "pipeline");
+  assert.equal(pipeline.botId, "coordinator");
+  assert.equal(pipeline.threads.coordinator.length, start.threads.coordinator.length);
+
+  const music = studioReducer(studioReducer(pipeline, { type: "openMobileSheet", sheet: "nav" }), {
+    type: "selectBot",
+    botId: "music",
+  });
+  assert.equal(music.mobileSheet, "closed");
+  assert.equal(music.workspaceId, "pipeline");
+  assert.equal(music.botId, "music");
+  assert.equal(music.dockCollapsed, false);
+  assert.equal(music.threads.music.length, start.threads.music.length);
+  assert.equal(music.threads.coordinator.length, start.threads.coordinator.length);
+
+  const collapsed = studioReducer(music, { type: "setDockCollapsed", collapsed: true });
+  assert.equal(collapsed.mobileSheet, "closed");
+  const chat = studioReducer(collapsed, { type: "toggleMobileSheet", sheet: "chat" });
+  assert.equal(chat.mobileSheet, "chat");
+  assert.equal(chat.dockCollapsed, false);
+  assert.equal(chat.workspaceId, "pipeline");
+  assert.equal(chat.botId, "music");
+  assert.equal(chat.threads.music.length, start.threads.music.length);
+});

@@ -69,6 +69,7 @@ export function BottomPane() {
               Today
             </span>
           </div>
+          <div className="aie-tl-scroll">
           <div className="aie-tl-chart">
             <div className="aie-axis">
               {AXIS.map((minute) => (
@@ -93,6 +94,7 @@ export function BottomPane() {
                 <span>{formatAxisLabel(TIMELINE_NOW_MIN)}</span>
               </div>
             </div>
+          </div>
           </div>
         </div>
       </section>

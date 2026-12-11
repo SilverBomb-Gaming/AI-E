@@ -10,12 +10,14 @@ import {
   IconImage,
   IconMark,
   IconMusic,
+  IconClose,
   IconPlus,
   IconSpark,
   IconVideo,
   IconWatch,
 } from "./icons";
 import { useStudio } from "./studio-context";
+import { useStackedStudio } from "./useStackedStudio";
 
 function WorkspaceIcon({ id }: { id: WorkspaceId }) {
   switch (id) {
@@ -53,9 +55,29 @@ function BotIcon({ id }: { id: string }) {
 
 export function Sidebar() {
   const { state, dispatch } = useStudio();
+  const stacked = useStackedStudio();
+  const drawerOpen = state.mobileSheet === "nav";
 
   return (
-    <aside className="aie-sidebar" aria-label="Studios">
+    <aside
+      className="aie-sidebar"
+      id="studio-nav-drawer"
+      aria-label="Studios"
+      data-testid="nav-drawer"
+      inert={stacked && !drawerOpen ? true : undefined}
+    >
+      <div className="aie-sheet-head">
+        <p className="aie-kicker">Workspaces / Bot Team</p>
+        <button
+          type="button"
+          className="aie-sheet-close"
+          aria-label="Close workspaces and bot team"
+          data-testid="nav-drawer-close"
+          onClick={() => dispatch({ type: "closeMobileSheet" })}
+        >
+          <IconClose size={16} />
+        </button>
+      </div>
       <div className="aie-side-block">
         <p className="aie-kicker">Workspaces</p>
         {WORKSPACES.map((workspace) => (

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useReducer } from "react";
+import { useEffect, useLayoutEffect, useReducer } from "react";
 
 import { THEME_STORAGE_KEY, resolveTheme } from "@/design-system/themes";
 import { authorFor, isBotId, isWorkspaceId } from "@/lib/studio/catalog";
 import { localBotReply } from "@/lib/studio/replies";
 import { createInitialState, studioReducer } from "@/lib/studio/reducer";
+import { sheetForOverlayTarget } from "@/lib/studio/responsive";
 import type { BotId } from "@/lib/studio/types";
 import type { ChatResponse } from "@/lib/aie/spine/types";
 
@@ -54,6 +55,23 @@ async function deliver(botId: BotId, text: string, dispatch: (action: Parameters
 
 export function StudioApp() {
   const [state, dispatch] = useReducer(studioReducer, undefined, createInitialState);
+
+  useLayoutEffect(() => {
+    const root = document.querySelector(".aie-studio");
+    const header = document.querySelector(".aie-topbar");
+    if (!(root instanceof HTMLElement) || !(header instanceof HTMLElement)) return;
+    const apply = () => {
+      root.style.setProperty("--aie-sheet-top", `${Math.ceil(header.getBoundingClientRect().height)}px`);
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(header);
+    window.addEventListener("resize", apply);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", apply);
+    };
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -107,13 +125,28 @@ export function StudioApp() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && (state.controlMode === "guide" || state.controlMode === "takeover")) {
+      if (event.key !== "Escape") return;
+      if (state.controlMode === "guide" || state.controlMode === "takeover") {
         dispatch({ type: "takeBackControl" });
+        return;
       }
+      if (state.mobileSheet !== "closed") dispatch({ type: "closeMobileSheet" });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.controlMode]);
+  }, [state.controlMode, state.mobileSheet]);
+
+  useEffect(() => {
+    const targetId = state.overlay?.targetId;
+    if (!targetId) return;
+    if (!window.matchMedia("(max-width: 1023px)").matches) return;
+    const next = sheetForOverlayTarget(targetId);
+    if (next === "chat") {
+      if (state.mobileSheet !== "chat" || state.dockCollapsed) dispatch({ type: "openMobileSheet", sheet: "chat" });
+      return;
+    }
+    if (state.mobileSheet !== "closed") dispatch({ type: "closeMobileSheet" });
+  }, [state.overlay, state.mobileSheet, state.dockCollapsed]);
 
   const workspace = (() => {
     switch (state.workspaceId) {
@@ -151,6 +184,7 @@ export function StudioApp() {
         data-theme={state.themeId}
         data-dock={state.dockCollapsed ? "collapsed" : "open"}
         data-bottom={state.bottomCollapsed ? "collapsed" : "open"}
+        data-sheet={state.mobileSheet}
         data-testid="studio-root"
       >
         <TopBar />
@@ -160,6 +194,9 @@ export function StudioApp() {
           {state.dockCollapsed ? null : <AgentDock />}
         </div>
         <BottomPane />
+        {state.mobileSheet !== "closed" ? (
+          <button type="button" className="aie-sheet-backdrop" aria-label="Close panel" data-testid="sheet-backdrop" onClick={() => dispatch({ type: "closeMobileSheet" })} />
+        ) : null}
         {state.overlay ? (
           <HighlightOverlay overlay={state.overlay} onTakeBack={() => dispatch({ type: "takeBackControl" })} />
         ) : null}

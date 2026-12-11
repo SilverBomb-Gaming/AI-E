@@ -6,8 +6,9 @@ import { authorFor } from "@/lib/studio/catalog";
 import { formatElapsed } from "@/lib/studio/format";
 import type { ControlMode } from "@/lib/studio/types";
 
-import { IconBackground, IconCollapse, IconGuide, IconLogo, IconSend, IconTakeover } from "./icons";
+import { IconBackground, IconClose, IconCollapse, IconGuide, IconLogo, IconSend, IconTakeover } from "./icons";
 import { useStudio } from "./studio-context";
+import { useStackedStudio } from "./useStackedStudio";
 
 function GpuMeter({ value }: { value: number }) {
   const radius = 28;
@@ -35,10 +36,12 @@ const MODE_NOTE: Partial<Record<ControlMode, string>> = {
 
 export function AgentDock() {
   const { state, dispatch, sendMessage } = useStudio();
+  const stacked = useStackedStudio();
   const threadRef = useRef<HTMLDivElement>(null);
   const thread = state.threads[state.botId];
   const author = authorFor(state.botId);
   const aiOn = state.performanceMode === "ai";
+  const drawerOpen = state.mobileSheet === "chat";
 
   useEffect(() => {
     const node = threadRef.current;
@@ -52,7 +55,30 @@ export function AgentDock() {
   }
 
   return (
-    <aside className="aie-dock" aria-label="AI-E Agent Chat">
+    <aside
+      className="aie-dock"
+      id="studio-chat-drawer"
+      aria-label="AI-E Agent Chat"
+      data-testid="chat-drawer"
+      inert={stacked && !drawerOpen ? true : undefined}
+    >
+      <div className="aie-sheet-head">
+        <div>
+          <p className="aie-kicker">Agent Chat</p>
+          <strong>
+            {author} · RTX 3090 · {state.gpuUtil}%
+          </strong>
+        </div>
+        <button
+          type="button"
+          className="aie-sheet-close"
+          aria-label="Close agent chat"
+          data-testid="chat-drawer-close"
+          onClick={() => dispatch({ type: "closeMobileSheet" })}
+        >
+          <IconClose size={16} />
+        </button>
+      </div>
       <div className="aie-dock-head">
         <div>
           <h2>AI-E Agent Chat</h2>
@@ -61,8 +87,14 @@ export function AgentDock() {
         <button
           type="button"
           className="aie-icon-btn"
-          aria-label="Collapse chat into the background status pill"
-          onClick={() => dispatch({ type: "setDockCollapsed", collapsed: true })}
+          aria-label={stacked ? "Close agent chat" : "Collapse chat into the background status pill"}
+          onClick={() => {
+            if (window.matchMedia("(max-width: 1023px)").matches) {
+              dispatch({ type: "closeMobileSheet" });
+              return;
+            }
+            dispatch({ type: "setDockCollapsed", collapsed: true });
+          }}
         >
           <IconCollapse size={14} />
         </button>
