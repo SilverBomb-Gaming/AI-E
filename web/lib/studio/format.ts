@@ -1,4 +1,29 @@
-import type { Job } from "./types";
+import type { Job, JobStatus, PerformanceMode } from "./types";
+
+export const DEFAULT_BACKGROUND_LABEL = "Rendering episode captions...";
+export const GAME_MODE_LABEL = "GAME MODE • PAUSED";
+
+export function backgroundActivityLabel(mode: PerformanceMode, jobs: Job[]): string {
+  if (mode === "game") return GAME_MODE_LABEL;
+  const running = jobs.find((job) => job.status === "rendering");
+  if (running) return `Running ${running.code}`;
+  return DEFAULT_BACKGROUND_LABEL;
+}
+
+export function formatJobStatus(status: JobStatus): "COMPLETED" | "RUNNING" | "PAUSED" | "QUEUED" {
+  if (status === "completed") return "COMPLETED";
+  if (status === "rendering") return "RUNNING";
+  if (status === "paused") return "PAUSED";
+  return "QUEUED";
+}
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "0 B";
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+}
 
 export function formatElapsed(totalSec: number): string {
   const sec = Math.max(0, Math.floor(totalSec));
@@ -34,12 +59,13 @@ export function shortCode(code: string): string {
   return code.includes("redo") ? `WL-…${tail} redo` : `WL-…${tail}`;
 }
 
-export function jobSummary(jobs: Job[]): { total: number; completed: number; queued: number; rendering: number } {
+export function jobSummary(jobs: Job[]): { total: number; completed: number; queued: number; rendering: number; paused: number } {
   return {
     total: jobs.length,
     completed: jobs.filter((job) => job.status === "completed").length,
     queued: jobs.filter((job) => job.status === "queued").length,
     rendering: jobs.filter((job) => job.status === "rendering").length,
+    paused: jobs.filter((job) => job.status === "paused").length,
   };
 }
 

@@ -4,6 +4,9 @@ import { runSpineChat } from "@/lib/aie/spine/chat";
 import { resolveChatMode } from "@/lib/aie/spine/mode";
 import { SPINE_TOOLS } from "@/lib/aie/spine/tools";
 import type { ChatMessage } from "@/lib/aie/spine/types";
+import { isBotId } from "@/lib/studio/catalog";
+import { tryStudioOllamaReply } from "@/lib/studio/local/studio-chat";
+import { localBotReply } from "@/lib/studio/replies";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,12 +43,35 @@ export async function GET() {
   });
 }
 
+function readStudioBot(value: unknown): string | null {
+  if (!value || typeof value !== "object") return null;
+  const botId = (value as { botId?: unknown }).botId;
+  return typeof botId === "string" && isBotId(botId) ? botId : null;
+}
+
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as { messages?: unknown };
+    const body = (await request.json()) as { messages?: unknown; studio?: unknown };
     const messages = normalizeMessages(body.messages);
     if (messages.length === 0) {
       return NextResponse.json({ error: "Send at least one chat message." }, { status: 400 });
+    }
+
+    const studioBot = readStudioBot(body.studio);
+    if (studioBot && isBotId(studioBot)) {
+      const ollamaReply = await tryStudioOllamaReply(studioBot, messages);
+      if (ollamaReply) {
+        return NextResponse.json({ mode: "live", reply: ollamaReply, toolCalls: [], source: "ollama" });
+      }
+      if (studioBot !== "coordinator" && studioBot !== "team") {
+        const last = [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
+        return NextResponse.json({
+          mode: "demo",
+          reply: localBotReply(studioBot, last),
+          toolCalls: [],
+          source: "local",
+        });
+      }
     }
 
     const result = await runSpineChat(messages);
