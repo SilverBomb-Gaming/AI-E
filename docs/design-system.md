@@ -69,7 +69,7 @@ Below `1024px` the same tokens and components stack into a scrolling page (`min-
 
 ## Local data
 
-`GET /api/studio/snapshot` reports the demo catalog plus the existing spine mode (`demo` or `live`). The page renders that same catalog immediately, so the workstation still works if the request fails. Coordinator and Team Chat post to the existing `POST /api/chat` route, which uses `plan_bounded_request` with no API key. Other bots answer from `localBotReply`. Command runs `planBoundedRequest` in the browser. No drive-letter paths belong in this UI.
+`GET /api/studio/snapshot` reports the demo catalog plus the existing spine mode (`demo` or `live`). The page renders that same catalog immediately, so the workstation still works if the request fails. Bot roster, Team Chat, and the FIFO runner persist under the portable studio data directory. See `docs/local-backend.md`. Coordinator and Team Chat can delegate a local job; with no Ollama process they stay on the deterministic reply. Command runs `planBoundedRequest` in the browser. No drive-letter paths belong in this UI. The GPU label stays `Local GPU` until a local tool reports a name.
 
 ## Add a workspace
 
@@ -79,9 +79,7 @@ Below `1024px` the same tokens and components stack into a scrolling page (`min-
 
 ## Add a bot
 
-1. Add an id to `BotId`, a row in `BOTS` (presence, label, and whether it is pinned in the top bar), and a seed thread in `INITIAL_THREADS`.
-2. Add a branch in `localBotReply`.
-3. The sidebar lists `BOTS` plus Team Chat. No extra nav markup is required for a normal bot.
+Use **+ New Bot** in the Bot Team section. The roster is stored in `studio-bots.json`. Built-in bots can be edited from **Manage Bot**; custom bots can also be deleted. A code-level built-in still needs a seed in `builtinStudioBots()`, a thread in `INITIAL_THREADS`, and a `localBotReply` branch.
 
 ## Add an overlay target
 

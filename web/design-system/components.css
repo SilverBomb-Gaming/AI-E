@@ -1322,6 +1322,7 @@ html:has(.aie-font-scope) body {
 .aie-pane-head {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   min-height: 28px;
 }
@@ -1651,6 +1652,113 @@ html:has(.aie-font-scope) body {
   font-weight: 750;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.aie-queue-controls {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.aie-queue-controls .aie-refresh {
+  margin-left: 0;
+}
+
+.aie-bot-tools {
+  display: flex;
+  gap: 6px;
+  padding: 4px 8px 0;
+}
+
+.aie-bot-tools .aie-btn {
+  flex: 1;
+  height: 28px;
+  padding: 0 8px;
+}
+
+.aie-delegate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.aie-delegate .aie-btn {
+  height: 28px;
+}
+
+.aie-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.aie-modal {
+  width: min(520px, 100%);
+  max-height: min(80dvh, 720px);
+  overflow: auto;
+  padding: 14px;
+  border: var(--aie-border-width) solid var(--aie-border-strong);
+  border-radius: var(--aie-radius-lg);
+  background: var(--aie-bg-elevated);
+  color: var(--aie-text);
+  box-shadow: var(--aie-shadow);
+}
+
+.aie-modal h2 {
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--aie-text-strong);
+}
+
+.aie-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.aie-check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--aie-text-muted);
+  font-size: 12px;
+}
+
+.aie-tool-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: var(--aie-border-width) solid var(--aie-border);
+  color: var(--aie-text-muted);
+  font-size: 12px;
+}
+
+.aie-tool-row strong {
+  color: var(--aie-text-strong);
+  font-weight: 650;
+}
+
+.aie-dot[data-presence="error"] {
+  background: var(--aie-danger);
+}
+
+.aie-live-pill strong[data-presence="error"] {
+  color: var(--aie-danger);
+}
+
+.aie-nav-item[data-enabled="false"] {
+  opacity: 0.55;
 }
 
 .aie-mobile-nav,
@@ -2028,6 +2136,12 @@ html:has(.aie-font-scope) body {
 
   .aie-nav-item,
   .aie-team-chat {
+    height: 44px;
+  }
+
+  .aie-bot-tools .aie-btn,
+  .aie-delegate .aie-btn,
+  .aie-modal .aie-btn {
     height: 44px;
   }
 

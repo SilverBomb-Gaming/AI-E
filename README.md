@@ -65,6 +65,9 @@ Copy `web/.env.example` to `web/.env.local`. Nothing in that file is required fo
 | `AIE_FORCE_DEMO` | No | Set to `1` to keep demo mode even when a key is present. |
 | `AIE_REASONING_MODEL` | No | Model name for live chat. Defaults to `gpt-4o-mini`. |
 | `AIE_ANALYSIS_BACKEND_URL` | No | Optional hosted backend for the older `/analyze` route only. |
+| `AIE_STUDIO_DATA_DIR` | No | Portable directory for studio bots, team chat, and worker outputs. Defaults to `~/.aie-studio`. |
+| `AIE_STUDIO_FORCE_DEMO` | No | Set to `1` so studio bots stay deterministic and do not launch local ffmpeg or Blender. |
+| `OLLAMA_BASE_URL` | No | Base URL for a user-installed Ollama. Defaults to `http://127.0.0.1:11434`. |
 
 Do not commit `.env.local` or any secret key.
 

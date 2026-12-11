@@ -1,10 +1,12 @@
 import type { ThemeId } from "@/design-system/themes";
 
+import type { StudioBot } from "./bot-model";
+
 export type WorkspaceId = "command" | "watch" | "video" | "music" | "image" | "pipeline";
 
-export type BotId = "coordinator" | "video" | "music" | "babylon" | "github" | "team";
+export type BotId = string;
 
-export type BotPresence = "active" | "working" | "idle";
+export type BotPresence = "active" | "working" | "idle" | "error";
 
 export type ControlMode = "user" | "guide" | "takeover" | "background";
 
@@ -14,7 +16,7 @@ export type CaptureFilter = "all" | CaptureKind;
 
 export type CaptureStatus = "pending" | "approved" | "revision";
 
-export type JobStatus = "completed" | "queued" | "rendering";
+export type JobStatus = "completed" | "queued" | "rendering" | "failed";
 
 export type PerformanceMode = "ai" | "game";
 
@@ -25,6 +27,10 @@ export type ChatLine = {
   role: ChatRole;
   author: string;
   text: string;
+  at?: string;
+  kind?: "message" | "handoff" | "system";
+  jobId?: string;
+  botId?: string;
 };
 
 export type Capture = {
@@ -92,7 +98,10 @@ export type StudioState = {
   revisionAttachmentUrl: string | null;
   jobs: Job[];
   timeline: TimelineBar[];
-  threads: Record<BotId, ChatLine[]>;
+  threads: Record<string, ChatLine[]>;
+  roster: StudioBot[];
+  productionOn: boolean;
+  gpuLabel: string;
   composer: string;
   filter: CaptureFilter;
   playing: boolean;
@@ -123,7 +132,7 @@ export type StudioAction =
   | { type: "toggleAutoRefresh" }
   | { type: "setComposer"; value: string }
   | { type: "commitUserMessage"; text: string }
-  | { type: "appendLine"; botId: BotId; role: ChatRole; author: string; text: string }
+  | { type: "appendLine"; botId: BotId; role: ChatRole; author: string; text: string; id?: string }
   | { type: "approveActive" }
   | { type: "openRevise" }
   | { type: "closeRevise" }
@@ -142,4 +151,21 @@ export type StudioAction =
   | { type: "applySnapshot"; chatMode: "demo" | "live" }
   | { type: "toggleMobileSheet"; sheet: Exclude<MobileSheet, "closed"> }
   | { type: "openMobileSheet"; sheet: Exclude<MobileSheet, "closed"> }
-  | { type: "closeMobileSheet" };
+  | { type: "closeMobileSheet" }
+  | { type: "setProduction"; on: boolean }
+  | { type: "setGpuLabel"; label: string }
+  | {
+      type: "applyServer";
+      patch: {
+        roster?: StudioBot[];
+        threads?: Record<string, ChatLine[]>;
+        jobs?: Job[];
+        captures?: Capture[];
+        focusCaptureId?: string;
+        productionOn?: boolean;
+        gpuLabel?: string;
+        pill?: string;
+        performanceMode?: PerformanceMode;
+        hydrateMode?: boolean;
+      };
+    };

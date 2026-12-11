@@ -1,23 +1,21 @@
 import { DEFAULT_THEME_ID, resolveTheme } from "@/design-system/themes";
 
 import { attachmentLabel } from "./attachments";
+import { builtinStudioBots, pillForProduction } from "./bot-model";
 import { authorFor, BOTS, INITIAL_CAPTURES, INITIAL_JOBS, INITIAL_THREADS, INITIAL_TIMELINE, kindLabelFor } from "./catalog";
 import { computeGpu } from "./format";
 import { buildQueuedJob } from "./jobs";
 import { scriptFor } from "./scripts";
-import type { BotId, Capture, ChatLine, StudioAction, StudioState } from "./types";
+import type { Capture, ChatLine, Job, StudioAction, StudioState, TimelineBar } from "./types";
 
 const BACKGROUND_LABEL = "Rendering episode captions...";
 
 function cloneThreads(): StudioState["threads"] {
-  return {
-    coordinator: INITIAL_THREADS.coordinator.map((line) => ({ ...line })),
-    video: INITIAL_THREADS.video.map((line) => ({ ...line })),
-    music: INITIAL_THREADS.music.map((line) => ({ ...line })),
-    babylon: INITIAL_THREADS.babylon.map((line) => ({ ...line })),
-    github: INITIAL_THREADS.github.map((line) => ({ ...line })),
-    team: INITIAL_THREADS.team.map((line) => ({ ...line })),
-  };
+  const threads: Record<string, ChatLine[]> = {};
+  for (const [id, lines] of Object.entries(INITIAL_THREADS)) {
+    threads[id] = lines.map((line) => ({ ...line }));
+  }
+  return threads;
 }
 
 export function createInitialState(): StudioState {
@@ -42,6 +40,9 @@ export function createInitialState(): StudioState {
     jobs: INITIAL_JOBS.map((job) => ({ ...job })),
     timeline: INITIAL_TIMELINE.map((bar) => ({ ...bar })),
     threads: cloneThreads(),
+    roster: builtinStudioBots(),
+    productionOn: false,
+    gpuLabel: "Local GPU",
     composer: "",
     filter: "all",
     playing: false,
@@ -68,16 +69,48 @@ export function displayedCapture(state: Pick<StudioState, "captures" | "filter" 
   return visible.find((capture) => capture.id === state.activeCaptureId) ?? visible[0];
 }
 
-function pushLine(state: StudioState, botId: BotId, input: Omit<ChatLine, "id">): StudioState {
-  const id = `m-${state.seq + 1}`;
+function pushLine(state: StudioState, botId: string, input: Omit<ChatLine, "id"> & { id?: string }): StudioState {
+  const id = input.id ?? `m-${state.seq + 1}`;
+  const existing = state.threads[botId] ?? [];
+  if (existing.some((line) => line.id === id)) return state;
   return {
     ...state,
     seq: state.seq + 1,
     threads: {
       ...state.threads,
-      [botId]: [...state.threads[botId], { ...input, id }],
+      [botId]: [...existing, { ...input, id }],
     },
   };
+}
+
+function mergeLines(local: ChatLine[] | undefined, remote: ChatLine[]): ChatLine[] {
+  const remoteIds = new Set(remote.map((line) => line.id));
+  return [...remote, ...(local ?? []).filter((line) => !remoteIds.has(line.id))];
+}
+
+function mergeJobs(local: Job[], incoming: Job[]): Job[] {
+  const incomingIds = new Set(incoming.map((job) => job.id));
+  return [...local.filter((job) => !incomingIds.has(job.id)), ...incoming];
+}
+
+function mergeCaptures(local: Capture[], incoming: Capture[]): Capture[] {
+  const seen = new Set(local.map((capture) => capture.id));
+  return [...local, ...incoming.filter((capture) => !seen.has(capture.id))];
+}
+
+function barsForJobs(timeline: TimelineBar[], jobs: Job[]): TimelineBar[] {
+  const codes = new Set(timeline.map((bar) => bar.code));
+  const extra = jobs
+    .filter((job) => job.id.startsWith("prod-") && !codes.has(job.code))
+    .map((job, index) => ({
+      id: `bar-${job.id}`,
+      code: job.code,
+      start: 52 + (index % 4) * 6,
+      dur: job.durationMin,
+      status: job.status === "failed" ? ("queued" as const) : job.status,
+      lane: index % 4,
+    }));
+  return extra.length === 0 ? timeline : [...timeline, ...extra];
 }
 
 function withGpu(state: StudioState): StudioState {
@@ -195,7 +228,28 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
       };
     }
     case "setPerformanceMode":
-      return withGpu({ ...state, performanceMode: action.mode });
+      return withGpu({
+        ...state,
+        performanceMode: action.mode,
+        backgroundLabel: pillForProduction({
+          performanceMode: action.mode,
+          constantProduction: state.productionOn,
+          activeTitle: state.backgroundLabel.startsWith("Constant Production · ") && !state.backgroundLabel.endsWith("Auto-Run")
+            ? state.backgroundLabel.slice("Constant Production · ".length)
+            : undefined,
+        }),
+      });
+    case "setProduction":
+      return {
+        ...state,
+        productionOn: action.on,
+        backgroundLabel: pillForProduction({
+          performanceMode: state.performanceMode,
+          constantProduction: action.on,
+        }),
+      };
+    case "setGpuLabel":
+      return { ...state, gpuLabel: action.label.trim() || "Local GPU" };
     case "toggleAutoRefresh":
       return withGpu({ ...state, autoRefresh: !state.autoRefresh });
     case "setComposer":
@@ -206,7 +260,12 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
       return pushLine({ ...state, composer: "" }, state.botId, { role: "user", author: "You", text });
     }
     case "appendLine":
-      return pushLine(state, action.botId, { role: action.role, author: action.author, text: action.text });
+      return pushLine(state, action.botId, {
+        role: action.role,
+        author: action.author,
+        text: action.text,
+        id: action.id,
+      });
     case "approveActive":
       return approveDisplayed(state);
     case "openRevise":
@@ -355,6 +414,34 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
       return withGpu({ ...state, elapsedSec: state.elapsedSec + 1 });
     case "applySnapshot":
       return { ...state, chatMode: action.chatMode };
+    case "applyServer": {
+      const patch = action.patch;
+      const threads = { ...state.threads };
+      if (patch.threads) {
+        for (const [botId, lines] of Object.entries(patch.threads)) {
+          threads[botId] = mergeLines(threads[botId], lines);
+        }
+      }
+      const captures = patch.captures ? mergeCaptures(state.captures, patch.captures) : state.captures;
+      const jobs = patch.jobs ? mergeJobs(state.jobs, patch.jobs) : state.jobs;
+      const performanceMode = patch.hydrateMode && patch.performanceMode ? patch.performanceMode : state.performanceMode;
+      const productionOn = patch.productionOn ?? state.productionOn;
+      return {
+        ...state,
+        roster: patch.roster ?? state.roster,
+        threads,
+        captures,
+        jobs,
+        timeline: patch.jobs ? barsForJobs(state.timeline, jobs) : state.timeline,
+        activeCaptureId:
+          patch.focusCaptureId && !state.revisionOpen && !state.playing ? patch.focusCaptureId : state.activeCaptureId,
+        productionOn,
+        gpuLabel: patch.gpuLabel?.trim() || state.gpuLabel,
+        performanceMode,
+        backgroundLabel: patch.pill ?? state.backgroundLabel,
+        gpuUtil: computeGpu(performanceMode, state.elapsedSec, state.autoRefresh),
+      };
+    }
     default: {
       const neverAction: never = action;
       return neverAction;

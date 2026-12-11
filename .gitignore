@@ -66,3 +66,6 @@ project_registry/*.local.json
 # Legacy tracked local-state filenames that should not return
 app_state.json
 project_registry/projects.json
+
+# Portable studio data (bots, queue, outputs). Never commit machine state.
+.aie-studio/

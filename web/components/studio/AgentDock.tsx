@@ -2,9 +2,9 @@
 
 import { FormEvent, useEffect, useRef } from "react";
 
-import { authorFor } from "@/lib/studio/catalog";
+import { displayAuthor } from "@/lib/studio/bot-model";
 import { formatElapsed } from "@/lib/studio/format";
-import type { ControlMode } from "@/lib/studio/types";
+import type { ControlMode, WorkspaceId } from "@/lib/studio/types";
 
 import { IconBackground, IconClose, IconCollapse, IconGuide, IconLogo, IconSend, IconTakeover } from "./icons";
 import { useStudio } from "./studio-context";
@@ -28,6 +28,15 @@ function GpuMeter({ value }: { value: number }) {
   );
 }
 
+const DELEGATE: Partial<Record<WorkspaceId, { label: string; text: string; module: string }>> = {
+  command: { label: "Delegate Job", text: "Run video pass on the newest watch-folder clip", module: "video" },
+  watch: { label: "Delegate Job", text: "Run video pass on the newest watch-folder clip", module: "video" },
+  video: { label: "Delegate Job", text: "Run video pass on the newest watch-folder clip", module: "video" },
+  music: { label: "Delegate Job", text: "Queue a music cue from the watch folder", module: "music" },
+  image: { label: "Delegate Job", text: "Queue an image still from the watch folder", module: "image" },
+  pipeline: { label: "Delegate Job", text: "Review the 3D scene in the watch folder", module: "3d" },
+};
+
 const MODE_NOTE: Partial<Record<ControlMode, string>> = {
   guide: "Guide Me highlights the next control and does not commit it. Escape or Take Back Control returns the wheel to you.",
   takeover: "Take Over will approve the current capture, then log a note. Take Back Control stops the next step.",
@@ -38,8 +47,10 @@ export function AgentDock() {
   const { state, dispatch, sendMessage } = useStudio();
   const stacked = useStackedStudio();
   const threadRef = useRef<HTMLDivElement>(null);
-  const thread = state.threads[state.botId];
-  const author = authorFor(state.botId);
+  const thread = state.threads[state.botId] ?? [];
+  const author = displayAuthor(state.botId, state.roster);
+  const delegate = DELEGATE[state.workspaceId];
+  const canDelegate = state.botId === "coordinator" || state.botId === "team";
   const aiOn = state.performanceMode === "ai";
   const drawerOpen = state.mobileSheet === "chat";
 
@@ -66,7 +77,7 @@ export function AgentDock() {
         <div>
           <p className="aie-kicker">Agent Chat</p>
           <strong>
-            {author} · RTX 3090 · {state.gpuUtil}%
+            {author} · {state.gpuLabel} · {state.gpuUtil}%
           </strong>
         </div>
         <button
@@ -103,7 +114,7 @@ export function AgentDock() {
       <div className="aie-gpu">
         <div>
           <p className="aie-kicker">GPU Status</p>
-          <strong>RTX 3090</strong>
+          <strong>{state.gpuLabel}</strong>
           <div className="aie-mode-row">
             <p className="aie-mode-caption">
               <span data-on={aiOn ? "true" : "false"}>AI MODE</span>
@@ -117,7 +128,25 @@ export function AgentDock() {
               data-on={aiOn ? "true" : "false"}
               aria-checked={aiOn}
               aria-label={aiOn ? "AI Mode" : "Game Mode"}
-              onClick={() => dispatch({ type: "setPerformanceMode", mode: aiOn ? "game" : "ai" })}
+              data-testid="performance-mode"
+              onClick={() => {
+                const mode = aiOn ? "game" : "ai";
+                dispatch({ type: "setPerformanceMode", mode });
+                void fetch("/api/studio/production", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ action: "set", performanceMode: mode, constantProduction: state.productionOn }),
+                })
+                  .then((response) => (response.ok ? response.json() : null))
+                  .then((data: { roster?: typeof state.roster; pill?: string; settings?: { performanceMode?: "ai" | "game" } } | null) => {
+                    if (!data) return;
+                    dispatch({
+                      type: "applyServer",
+                      patch: { roster: data.roster, pill: data.pill },
+                    });
+                  })
+                  .catch(() => undefined);
+              }}
             >
               <span />
             </button>
@@ -166,6 +195,18 @@ export function AgentDock() {
         </button>
       </div>
       {MODE_NOTE[state.controlMode] ? <p className="aie-mode-note">{MODE_NOTE[state.controlMode]}</p> : null}
+      {canDelegate && delegate ? (
+        <div className="aie-delegate">
+          <button
+            type="button"
+            className="aie-btn"
+            data-testid="delegate-job"
+            onClick={() => sendMessage(delegate.text)}
+          >
+            {delegate.label}
+          </button>
+        </div>
+      ) : null}
 
       <form className="aie-composer" data-aie-target="composer" onSubmit={onSubmit}>
         <input

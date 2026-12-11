@@ -7,6 +7,9 @@ import { SUGGESTED_PROMPTS } from "@/lib/aie/spine/prompts";
 import { planBoundedRequest } from "@/lib/aie/spine/planner";
 import type { BoundedPlan } from "@/lib/aie/spine/types";
 
+import type { BotModule } from "@/lib/studio/bot-model";
+import type { Capture, ChatLine, Job } from "@/lib/studio/types";
+
 import { useStudio } from "./studio-context";
 
 function Frame({
@@ -155,6 +158,7 @@ export function VideoWorkspace() {
           <button type="submit" className="aie-btn aie-btn-primary">
             Queue local render
           </button>
+          <WorkerTestButton module="video" />
         </div>
       </form>
       <div className="aie-panel">
@@ -199,6 +203,7 @@ export function MusicWorkspace() {
           <button type="submit" className="aie-btn aie-btn-primary">
             Queue stem
           </button>
+          <WorkerTestButton module="music" />
         </div>
       </form>
       <div className="aie-panel">
@@ -243,6 +248,7 @@ export function ImageWorkspace() {
           <button type="submit" className="aie-btn aie-btn-primary">
             Queue still
           </button>
+          <WorkerTestButton module="image" />
         </div>
       </form>
       <div className="aie-panel">
@@ -282,6 +288,7 @@ export function PipelineWorkspace() {
           <button type="button" className="aie-btn aie-btn-primary" onClick={() => dispatch({ type: "enqueueKind", kindLabel: "3D Pipeline" })}>
             Queue validation pass
           </button>
+          <WorkerTestButton module="3d" />
         </div>
       </div>
       <div className="aie-panel">
@@ -291,5 +298,41 @@ export function PipelineWorkspace() {
         </p>
       </div>
     </Frame>
+  );
+}
+
+function WorkerTestButton({ module }: { module: BotModule }) {
+  const { dispatch } = useStudio();
+  return (
+    <button
+      type="button"
+      className="aie-btn"
+      data-testid={`worker-test-${module}`}
+      onClick={() => {
+        void fetch("/api/studio/production", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "enqueue-test", module }),
+        })
+          .then((response) => (response.ok ? response.json() : null))
+          .then((data: { threads?: Record<string, ChatLine[]>; displayJobs?: Job[]; watchItems?: Capture[]; settings?: { constantProduction?: boolean }; pill?: string } | null) => {
+            if (!data) return;
+            dispatch({
+              type: "applyServer",
+              patch: {
+                threads: data.threads,
+                jobs: data.displayJobs,
+                captures: data.watchItems,
+                productionOn: data.settings?.constantProduction,
+                pill: data.pill,
+                focusCaptureId: data.watchItems?.at(-1)?.id,
+              },
+            });
+          })
+          .catch(() => undefined);
+      }}
+    >
+      Queue worker test
+    </button>
   );
 }

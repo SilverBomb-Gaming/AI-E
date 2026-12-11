@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useReducer } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
 
 import { THEME_STORAGE_KEY, resolveTheme } from "@/design-system/themes";
+import type { StudioBot } from "@/lib/studio/bot-model";
 import { authorFor, isBotId, isWorkspaceId } from "@/lib/studio/catalog";
 import { localBotReply } from "@/lib/studio/replies";
 import { createInitialState, studioReducer } from "@/lib/studio/reducer";
 import { sheetForOverlayTarget } from "@/lib/studio/responsive";
-import type { BotId } from "@/lib/studio/types";
-import type { ChatResponse } from "@/lib/aie/spine/types";
+import type { Capture, ChatLine, Job, StudioAction } from "@/lib/studio/types";
 
 import { AgentDock } from "./AgentDock";
 import { BottomPane } from "./BottomPane";
@@ -19,30 +19,56 @@ import { TopBar } from "./TopBar";
 import { WatchList } from "./WatchList";
 import { CommandWorkspace, ImageWorkspace, MusicWorkspace, PipelineWorkspace, VideoWorkspace } from "./Workspaces";
 
-async function deliver(botId: BotId, text: string, dispatch: (action: Parameters<typeof studioReducer>[1]) => void) {
-  if (botId === "coordinator" || botId === "team") {
-    try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: [{ role: "user", content: text }] }),
-      });
-      if (response.ok) {
-        const data = (await response.json()) as ChatResponse;
-        const tool = data.toolCalls?.[0];
-        const extra = tool ? `\n\n${tool.name} · ${tool.result.status} · executed: no` : "";
-        dispatch({
-          type: "appendLine",
-          botId,
-          role: "assistant",
-          author: authorFor(botId),
-          text: `${data.reply}${extra}`,
-        });
-        return;
-      }
-    } catch {
-      // The local reply below keeps the dock usable with no network.
+type StudioPayload = {
+  roster?: StudioBot[];
+  threads?: Record<string, ChatLine[]>;
+  displayJobs?: Job[];
+  jobs?: Job[];
+  watchItems?: Capture[];
+  settings?: { constantProduction?: boolean; performanceMode?: "ai" | "game" };
+  pill?: string;
+  gpu?: { name?: string };
+};
+
+function serverPatch(data: StudioPayload, known: Set<string>, hydrateMode: boolean): StudioAction {
+  const incoming = data.watchItems ?? [];
+  const fresh = incoming.filter((item) => !known.has(item.id));
+  for (const item of incoming) known.add(item.id);
+  return {
+    type: "applyServer",
+    patch: {
+      roster: data.roster,
+      threads: data.threads,
+      jobs: data.displayJobs ?? data.jobs,
+      captures: incoming,
+      focusCaptureId: fresh.at(-1)?.id,
+      productionOn: data.settings?.constantProduction,
+      pill: data.pill,
+      gpuLabel: data.gpu?.name,
+      hydrateMode,
+      performanceMode: data.settings?.performanceMode,
+    },
+  };
+}
+
+async function deliver(botId: string, text: string, messageId: string, dispatch: (action: StudioAction) => void, known: Set<string>) {
+  try {
+    const response = await fetch(botId === "team" ? "/api/studio/team-chat" : "/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        botId === "team"
+          ? { text, messageId }
+          : { messages: [{ role: "user", content: text }], studio: { botId, messageId } },
+      ),
+    });
+    if (response.ok) {
+      const data = (await response.json()) as StudioPayload;
+      dispatch(serverPatch(data, known, false));
+      return;
     }
+  } catch {
+    // The local reply below keeps the dock usable with no network.
   }
   dispatch({
     type: "appendLine",
@@ -55,6 +81,7 @@ async function deliver(botId: BotId, text: string, dispatch: (action: Parameters
 
 export function StudioApp() {
   const [state, dispatch] = useReducer(studioReducer, undefined, createInitialState);
+  const knownCaptures = useRef(new Set(state.captures.map((capture) => capture.id)));
 
   useLayoutEffect(() => {
     const root = document.querySelector(".aie-studio");
@@ -101,8 +128,46 @@ export function StudioApp() {
       .catch(() => {
         // Deterministic catalog data is already on screen.
       });
+    void fetch("/api/studio/workers")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { gpu?: { name?: string } } | null) => {
+        if (!cancelled && data?.gpu?.name) dispatch({ type: "setGpuLabel", label: data.gpu.name });
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    let hydrate = true;
+    const known = knownCaptures.current;
+    async function tick() {
+      try {
+        const response = await fetch("/api/studio/production");
+        if (!response.ok) return;
+        const data = (await response.json()) as StudioPayload;
+        if (cancelled) return;
+        dispatch(serverPatch(data, known, hydrate));
+        hydrate = false;
+        if (data.settings?.constantProduction && data.settings.performanceMode === "ai" && (data.jobs?.some((job) => job.status === "queued") || data.displayJobs?.some((job) => job.status === "queued"))) {
+          const pumped = await fetch("/api/studio/production", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "pump" }),
+          });
+          if (pumped.ok && !cancelled) dispatch(serverPatch((await pumped.json()) as StudioPayload, known, false));
+        }
+      } catch {
+        // Deterministic catalog data stays on screen.
+      }
+    }
+    void tick();
+    const timer = window.setInterval(() => void tick(), 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -174,8 +239,9 @@ export function StudioApp() {
           const trimmed = text.trim();
           if (!trimmed) return;
           const botId = state.botId;
+          const messageId = `m-${state.seq + 1}`;
           dispatch({ type: "commitUserMessage", text: trimmed });
-          void deliver(botId, trimmed, dispatch);
+          void deliver(botId, trimmed, messageId, dispatch, knownCaptures.current);
         },
       }}
     >

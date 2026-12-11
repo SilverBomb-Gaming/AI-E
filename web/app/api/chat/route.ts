@@ -4,6 +4,8 @@ import { runSpineChat } from "@/lib/aie/spine/chat";
 import { resolveChatMode } from "@/lib/aie/spine/mode";
 import { SPINE_TOOLS } from "@/lib/aie/spine/tools";
 import type { ChatMessage } from "@/lib/aie/spine/types";
+import { studioDataDir } from "@/lib/studio/data-dir";
+import { handleStudioMessage } from "@/lib/studio/studio-chat";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,7 +44,24 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as { messages?: unknown };
+    const body = (await request.json()) as {
+      messages?: unknown;
+      studio?: { botId?: unknown; messageId?: unknown; module?: unknown };
+    };
+    const studioBot = typeof body.studio?.botId === "string" ? body.studio.botId : "";
+    if (studioBot) {
+      const messages = normalizeMessages(body.messages);
+      const text = messages.at(-1)?.content ?? "";
+      const result = await handleStudioMessage(studioDataDir(), {
+        botId: studioBot,
+        text,
+        messageId: typeof body.studio?.messageId === "string" ? body.studio.messageId : undefined,
+        module: typeof body.studio?.module === "string" ? body.studio.module : undefined,
+      });
+      if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+      return NextResponse.json(result);
+    }
+
     const messages = normalizeMessages(body.messages);
     if (messages.length === 0) {
       return NextResponse.json({ error: "Send at least one chat message." }, { status: 400 });

@@ -10,7 +10,7 @@ export function buildStudioSnapshot(input: { chatMode: "demo" | "live"; llmConfi
     themes: THEMES.map((theme) => ({ id: theme.id, label: theme.label })),
     chatMode: input.chatMode,
     llmConfigured: input.llmConfigured,
-    gpu: { name: "RTX 3090", util: 67 },
+    gpu: { name: "Local GPU", util: 67 },
     background: { label: "Rendering episode captions...", elapsedSec: 102 },
     workspaces: WORKSPACES,
     bots: BOTS,
