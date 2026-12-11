@@ -1,6 +1,7 @@
 import path from "node:path";
 
 import { assertInputInside } from "../paths";
+import { delegateLocalTool } from "../tools/delegate";
 import { dryResult, writeJsonOutput } from "./files";
 import { probeVersion, resolveBinary, runCommand, statSignature } from "./runtime";
 import type { StudioWorkerAdapter, WorkerContext, WorkerJob, WorkerResult } from "./types";
@@ -26,6 +27,10 @@ export const musicWorker: StudioWorkerAdapter = {
 };
 
 async function runMusic(job: WorkerJob, context: WorkerContext): Promise<WorkerResult> {
+  if (job.toolRequest?.toolId === "sfx-skill") {
+    const delegated = await delegateLocalTool(job, context);
+    if (delegated) return delegated;
+  }
   const logs: string[] = [];
   const bin = context.demo ? null : await resolveBinary("ffprobe", context.ffprobePath);
   const ffmpeg = context.demo ? null : await resolveBinary("ffmpeg", context.ffmpegPath);
