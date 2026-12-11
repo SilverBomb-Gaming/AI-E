@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { attachmentLabel, validateAttachment } from "./attachments";
-import { formatAxisLabel, formatElapsed, formatTimecode, jobSummary } from "./format";
+import { formatAxisLabel, formatElapsed, formatTimecode, GAME_MODE_LABEL, jobSummary } from "./format";
 import { localBotReply } from "./replies";
 import { createInitialState, displayedCapture, studioReducer } from "./reducer";
 import { GUIDE_SCRIPT, TAKEOVER_SCRIPT } from "./scripts";
@@ -23,7 +23,7 @@ test("opens on the Pro Studio watch list with the approved status copy", () => {
   assert.equal(state.backgroundLabel, "Rendering episode captions...");
   assert.match(state.threads.coordinator[0]?.text ?? "", /approve this capture/i);
   assert.match(state.threads.coordinator[1]?.text ?? "", /scene looks consistent/i);
-  assert.deepEqual(jobSummary(state.jobs), { total: 4, completed: 2, queued: 2, rendering: 0 });
+  assert.deepEqual(jobSummary(state.jobs), { total: 4, completed: 2, queued: 2, rendering: 0, paused: 0 });
 });
 
 test("switches workspaces without dropping the active bot conversation", () => {
@@ -173,6 +173,24 @@ test("local replies stay on the planner and attachment names drop directory pref
   assert.equal(validateAttachment(image), null);
   assert.match(validateAttachment({ name: "notes.txt", size: 10, type: "text/plain" }) ?? "", /image/i);
   assert.equal(attachmentLabel(["shots", "frame.png"].join("/")), "frame.png");
+});
+
+test("game mode pauses queued studio jobs and resumes them in AI mode", () => {
+  const start = createInitialState();
+  const paused = studioReducer(start, { type: "setPerformanceMode", mode: "game" });
+
+  assert.equal(paused.performanceMode, "game");
+  assert.equal(paused.backgroundLabel, GAME_MODE_LABEL);
+  assert.equal(paused.jobs.filter((job) => job.status === "queued").length, 0);
+  assert.equal(paused.jobs.filter((job) => job.status === "paused").length, 2);
+  assert.equal(paused.jobs.filter((job) => job.status === "completed").length, 2);
+  assert.equal(paused.timeline.filter((bar) => bar.status === "paused").length, 3);
+
+  const resumed = studioReducer(paused, { type: "setPerformanceMode", mode: "ai" });
+  assert.equal(resumed.backgroundLabel, "Rendering episode captions...");
+  assert.equal(resumed.jobs.filter((job) => job.status === "queued").length, 2);
+  assert.equal(resumed.jobs.filter((job) => job.status === "paused").length, 0);
+  assert.equal(resumed.jobs.filter((job) => job.status === "rendering").length, 0);
 });
 
 test("enqueue and focus job keep the bot and open the matching capture", () => {

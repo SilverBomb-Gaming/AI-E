@@ -1,12 +1,12 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { validateAttachment } from "@/lib/studio/attachments";
 import { formatTimecode } from "@/lib/studio/format";
 import { displayedCapture } from "@/lib/studio/reducer";
-import type { CaptureFilter, CaptureStatus } from "@/lib/studio/types";
+import type { Capture, CaptureFilter, CaptureStatus } from "@/lib/studio/types";
 
 import {
   IconFilter,
@@ -32,6 +32,115 @@ const FILTERS: { id: CaptureFilter; label: string }[] = [
   { id: "3d", label: "3D" },
 ];
 
+function MediaStage({
+  capture,
+  playing,
+  volume,
+  onClock,
+}: {
+  capture: Capture;
+  playing: boolean;
+  volume: number;
+  onClock: (clock: { id: string; current: number; duration: number }) => void;
+}) {
+  const mediaRef = useRef<HTMLVideoElement | HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    const node = mediaRef.current;
+    if (!node) return;
+    node.volume = Math.max(0, Math.min(1, volume / 100));
+  }, [volume, capture.id]);
+
+  useEffect(() => {
+    const node = mediaRef.current;
+    if (!node) return;
+    if (playing) {
+      void node.play().catch(() => undefined);
+      return;
+    }
+    node.pause();
+  }, [playing, capture.id]);
+
+  if (capture.mediaUrl && capture.kind === "video") {
+    return (
+      <video
+        ref={(node) => {
+          mediaRef.current = node;
+        }}
+        className="aie-local-media"
+        src={capture.mediaUrl}
+        playsInline
+        preload="metadata"
+        onLoadedMetadata={(event) =>
+          onClock({ id: capture.id, current: event.currentTarget.currentTime, duration: event.currentTarget.duration || 0 })
+        }
+        onTimeUpdate={(event) =>
+          onClock({ id: capture.id, current: event.currentTarget.currentTime, duration: event.currentTarget.duration || 0 })
+        }
+      />
+    );
+  }
+
+  if (capture.mediaUrl && capture.kind === "audio") {
+    return (
+      <>
+        <Waveform />
+        <audio
+          ref={(node) => {
+            mediaRef.current = node;
+          }}
+          src={capture.mediaUrl}
+          preload="metadata"
+          onLoadedMetadata={(event) =>
+            onClock({ id: capture.id, current: event.currentTarget.currentTime, duration: event.currentTarget.duration || 0 })
+          }
+          onTimeUpdate={(event) =>
+            onClock({ id: capture.id, current: event.currentTarget.currentTime, duration: event.currentTarget.duration || 0 })
+          }
+        />
+      </>
+    );
+  }
+
+  if (capture.mediaUrl && capture.kind === "image") {
+    // Local watch-folder bytes are served by the studio media route, not the image optimizer.
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img className="aie-local-media" src={capture.mediaUrl} alt={capture.title} />;
+  }
+
+  if (capture.mediaUrl && capture.kind === "3d") {
+    return (
+      <div className="aie-model-note">
+        <strong>{capture.title}</strong>
+        <p>Local 3D model. Open it from the watch folder on this machine.</p>
+      </div>
+    );
+  }
+
+  if (capture.visual === "waveform") return <Waveform />;
+
+  return (
+    <Image
+      src="/studio/capture-gothic-city.jpg"
+      alt={`Preview still for ${capture.code}, an armored explorer facing a gothic city at night`}
+      fill
+      priority={capture.id === "cap-0016"}
+      sizes="70vw"
+      style={{ objectFit: "cover", objectPosition: capture.frame }}
+    />
+  );
+}
+
+function Waveform() {
+  return (
+    <div className="aie-waveform" aria-hidden="true">
+      {[18, 32, 48, 26, 64, 40, 22, 52, 30, 44, 20, 36, 58, 24, 42].map((height, index) => (
+        <span key={height + index} style={{ height, animationDelay: `${index * 0.08}s` }} />
+      ))}
+    </div>
+  );
+}
+
 function reviewLabel(status: CaptureStatus): string {
   if (status === "approved") return "APPROVED";
   if (status === "revision") return "REVISION QUEUED";
@@ -39,7 +148,7 @@ function reviewLabel(status: CaptureStatus): string {
 }
 
 export function WatchList() {
-  const { state, dispatch } = useStudio();
+  const { state, dispatch, queueLocalJob } = useStudio();
   const capture = displayedCapture(state);
   const playerRef = useRef<HTMLDivElement>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
@@ -49,6 +158,7 @@ export function WatchList() {
   const [volume, setVolume] = useState(100);
   const [copied, setCopied] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
+  const [clock, setClock] = useState<{ id: string; current: number; duration: number } | null>(null);
 
   async function copyCode() {
     if (!capture) return;
@@ -130,7 +240,7 @@ export function WatchList() {
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    dispatch({ type: "enqueueKind", kindLabel: capture?.kind === "image" ? "Image Render" : "Video Render" });
+                    queueLocalJob(capture?.kind === "image" ? "Image Render" : capture?.kind === "audio" ? "Audio Render" : capture?.kind === "3d" ? "3D Pipeline" : "Video Render");
                     setMoreOpen(false);
                   }}
                 >
@@ -160,22 +270,12 @@ export function WatchList() {
       {capture ? (
         <div className="aie-player" ref={playerRef} data-playing={state.playing ? "true" : "false"}>
           <div className="aie-stage-still">
-            {capture.visual === "waveform" ? (
-              <div className="aie-waveform" aria-hidden="true">
-                {[18, 32, 48, 26, 64, 40, 22, 52, 30, 44, 20, 36, 58, 24, 42].map((height, index) => (
-                  <span key={index} style={{ height, animationDelay: `${index * 0.08}s` }} />
-                ))}
-              </div>
-            ) : (
-              <Image
-                src="/studio/capture-gothic-city.jpg"
-                alt={`Preview still for ${capture.code}, an armored explorer facing a gothic city at night`}
-                fill
-                priority={capture.id === "cap-0016"}
-                sizes="70vw"
-                style={{ objectFit: "cover", objectPosition: capture.frame }}
-              />
-            )}
+            <MediaStage
+              capture={capture}
+              playing={state.playing}
+              volume={volume}
+              onClock={(next) => setClock((current) => (current && current.id === next.id && current.current === next.current ? current : next))}
+            />
             <div className="aie-still-top">
               <span style={{ display: "flex", gap: 8 }}>
                 <span className="aie-capture-badge">{capture.badge}</span>
@@ -194,7 +294,8 @@ export function WatchList() {
             </div>
             <div className="aie-scrim">
               <span className="aie-timecode">
-                {formatTimecode(capture.playheadSec)} / {formatTimecode(capture.durationSec)}
+                {formatTimecode(clock?.id === capture.id ? clock.current : capture.playheadSec)} /{" "}
+                {formatTimecode(clock?.id === capture.id && clock.duration > 0 ? clock.duration : capture.durationSec)}
               </span>
             </div>
           </div>

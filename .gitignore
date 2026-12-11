@@ -66,3 +66,7 @@ project_registry/*.local.json
 # Legacy tracked local-state filenames that should not return
 app_state.json
 project_registry/projects.json
+
+# AI-E Studio local runtime (settings, queue, generated API token)
+.aie-studio/
+web/.aie-studio/

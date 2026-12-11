@@ -1,7 +1,7 @@
 "use client";
 
 import { TIMELINE_END_MIN, TIMELINE_NOW_MIN, TIMELINE_START_MIN } from "@/lib/studio/catalog";
-import { formatAxisLabel, jobSummary, shortCode } from "@/lib/studio/format";
+import { formatAxisLabel, formatJobStatus, jobSummary, shortCode } from "@/lib/studio/format";
 
 import { useStudio } from "./studio-context";
 
@@ -52,7 +52,7 @@ export function BottomPane() {
                   <small>{job.kindLabel}</small>
                 </span>
                 <span className="aie-status" data-status={job.status}>
-                  {job.status === "completed" ? "COMPLETED" : job.status === "rendering" ? "RENDERING" : "QUEUED"}
+                  {formatJobStatus(job.status)}
                 </span>
                 <span className="aie-bar" data-status={job.status} aria-hidden="true">
                   <span style={{ width: `${job.status === "queued" ? 100 : job.progress}%` }} />
@@ -99,7 +99,9 @@ export function BottomPane() {
         </div>
       </section>
       <footer className="aie-footer">
-        <span>Local GPU render engine · RTX 3090</span>
+        <span>
+          {state.runtimeMode === "local" ? "Local render engine" : "Demo render engine"} · {state.gpuName}
+        </span>
         <span className="aie-footer-stats">
           <span>{summary.total} JOBS</span>
           <span className="aie-foot-ok">{summary.completed} COMPLETED</span>

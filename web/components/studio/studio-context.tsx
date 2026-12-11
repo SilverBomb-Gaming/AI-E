@@ -3,12 +3,14 @@
 import { createContext, useContext } from "react";
 import type { Dispatch } from "react";
 
-import type { StudioAction, StudioState } from "@/lib/studio/types";
+import type { PerformanceMode, StudioAction, StudioState } from "@/lib/studio/types";
 
 export type StudioApi = {
   state: StudioState;
   dispatch: Dispatch<StudioAction>;
   sendMessage: (text: string) => void;
+  queueLocalJob: (kindLabel: string) => void;
+  setPerformanceMode: (mode: PerformanceMode) => void;
 };
 
 export const StudioContext = createContext<StudioApi | null>(null);

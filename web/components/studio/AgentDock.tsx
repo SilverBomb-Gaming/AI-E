@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useRef } from "react";
 
 import { authorFor } from "@/lib/studio/catalog";
-import { formatElapsed } from "@/lib/studio/format";
+import { formatElapsed, GAME_MODE_LABEL } from "@/lib/studio/format";
 import type { ControlMode } from "@/lib/studio/types";
 
 import { IconBackground, IconClose, IconCollapse, IconGuide, IconLogo, IconSend, IconTakeover } from "./icons";
@@ -35,7 +35,7 @@ const MODE_NOTE: Partial<Record<ControlMode, string>> = {
 };
 
 export function AgentDock() {
-  const { state, dispatch, sendMessage } = useStudio();
+  const { state, dispatch, sendMessage, setPerformanceMode } = useStudio();
   const stacked = useStackedStudio();
   const threadRef = useRef<HTMLDivElement>(null);
   const thread = state.threads[state.botId];
@@ -66,7 +66,7 @@ export function AgentDock() {
         <div>
           <p className="aie-kicker">Agent Chat</p>
           <strong>
-            {author} · RTX 3090 · {state.gpuUtil}%
+            {author} · {state.gpuName} · {state.gpuUtil}%
           </strong>
         </div>
         <button
@@ -103,7 +103,9 @@ export function AgentDock() {
       <div className="aie-gpu">
         <div>
           <p className="aie-kicker">GPU Status</p>
-          <strong>RTX 3090</strong>
+          <strong className="aie-gpu-name" data-testid="gpu-name">
+            {state.gpuName}
+          </strong>
           <div className="aie-mode-row">
             <p className="aie-mode-caption">
               <span data-on={aiOn ? "true" : "false"}>AI MODE</span>
@@ -117,11 +119,17 @@ export function AgentDock() {
               data-on={aiOn ? "true" : "false"}
               aria-checked={aiOn}
               aria-label={aiOn ? "AI Mode" : "Game Mode"}
-              onClick={() => dispatch({ type: "setPerformanceMode", mode: aiOn ? "game" : "ai" })}
+              data-testid="performance-mode"
+              onClick={() => setPerformanceMode(aiOn ? "game" : "ai")}
             >
               <span />
             </button>
           </div>
+          {state.performanceMode === "game" ? (
+            <p className="aie-kicker" data-testid="game-mode-paused">
+              {GAME_MODE_LABEL}
+            </p>
+          ) : null}
         </div>
         <GpuMeter value={state.gpuUtil} />
       </div>
