@@ -9,6 +9,7 @@ import {
   decisionLayout,
   isTargetFullyVisible,
   placeAgentBadge,
+  placeAnchoredPanel,
   placeWorkstationBadge,
   sheetForOverlayTarget,
   studioChrome,
@@ -64,6 +65,37 @@ test("mobile overlay chrome clamps inside a 390x844 viewport", () => {
   assert.ok(badge.left + badge.maxWidth <= viewport.width - 8);
   assert.ok(badge.top >= 8);
   assert.ok(badge.top + 72 <= viewport.height - 8);
+});
+
+test("anchored menus stay inside a 390 and 375 phone viewport", () => {
+  const phone = { width: 390, height: 844 };
+  const moreButton = { top: 168, left: 64, width: 44, height: 44 };
+  const menu = placeAnchoredPanel(moreButton, phone, { width: 220, height: 96 }, { align: "end" });
+  assert.ok(menu.left >= 12, `menu left ${menu.left} crosses the left edge`);
+  assert.ok(menu.left + menu.width <= phone.width - 12, `menu right ${menu.left + menu.width} crosses the right edge`);
+  assert.ok(menu.top >= 12);
+  assert.ok(menu.top + 44 <= phone.height - 12);
+  assert.ok(menu.width >= 180, "menu should stay wide enough to show full labels");
+
+  const narrow = { width: 375, height: 812 };
+  const themeButton = { top: 8, left: 286, width: 78, height: 44 };
+  const themeMenu = placeAnchoredPanel(themeButton, narrow, { width: 268, height: 180 }, { align: "end" });
+  assert.ok(themeMenu.left >= 12);
+  assert.ok(themeMenu.left + themeMenu.width <= narrow.width - 12);
+  assert.ok(themeMenu.width <= narrow.width - 24);
+
+  const help = placeAnchoredPanel({ top: 120, left: 16, width: 44, height: 44 }, phone, { width: 320, height: 120 }, { align: "start" });
+  assert.ok(help.left >= 12);
+  assert.ok(help.left + help.width <= phone.width - 12);
+});
+
+test("anchored menus keep the desktop anchor when the panel already fits", () => {
+  const viewport = { width: 1440, height: 900 };
+  const anchor = { top: 48, left: 1180, width: 72, height: 30 };
+  const menu = placeAnchoredPanel(anchor, viewport, { width: 268, height: 180 }, { align: "end" });
+  assert.equal(menu.left, 1180 + 72 - 268);
+  assert.equal(menu.width, 268);
+  assert.equal(menu.top, 48 + 30 + 6);
 });
 
 test("workstation badge placement stays on the desktop anchor", () => {
