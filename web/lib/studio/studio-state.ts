@@ -29,7 +29,7 @@ export type PersistedStudio = {
 };
 
 function fileFor(dataDir: string): string {
-  return path.join(dataDir, "studio-state.json");
+  return path.join(dataDir, "studio-production.json");
 }
 
 function seedThreads(): Record<string, ChatLine[]> {

@@ -16,9 +16,11 @@ export type CaptureFilter = "all" | CaptureKind;
 
 export type CaptureStatus = "pending" | "approved" | "revision";
 
-export type JobStatus = "completed" | "queued" | "rendering" | "failed";
+export type JobStatus = "completed" | "queued" | "rendering" | "paused" | "failed";
 
 export type PerformanceMode = "ai" | "game";
+
+export type RuntimeMode = "local" | "demo";
 
 export type ChatRole = "user" | "assistant" | "system";
 
@@ -49,6 +51,8 @@ export type Capture = {
   visual: "still" | "waveform";
   note?: string;
   attachmentName?: string;
+  mediaUrl?: string;
+  source?: "demo" | "local";
 };
 
 export type Job = {
@@ -62,6 +66,9 @@ export type Job = {
   lane: number;
   frame: string;
   note?: string;
+  captureId?: string;
+  createdAt?: string;
+  pausedFrom?: "queued" | "rendering";
 };
 
 export type TimelineBar = {
@@ -71,6 +78,7 @@ export type TimelineBar = {
   dur: number;
   status: JobStatus;
   lane: number;
+  pausedFrom?: "queued" | "rendering";
 };
 
 export type OverlayState = {
@@ -106,6 +114,9 @@ export type StudioState = {
   filter: CaptureFilter;
   playing: boolean;
   gpuUtil: number;
+  gpuName: string;
+  gpuLive: boolean;
+  runtimeMode: RuntimeMode;
   performanceMode: PerformanceMode;
   autoRefresh: boolean;
   backgroundLabel: string;
@@ -129,6 +140,22 @@ export type StudioAction =
   | { type: "togglePlay" }
   | { type: "tickPlayback" }
   | { type: "setPerformanceMode"; mode: PerformanceMode }
+  | {
+      type: "replaceJobs";
+      jobs: Job[];
+      timeline: TimelineBar[];
+      performanceMode?: PerformanceMode;
+    }
+  | {
+      type: "syncLive";
+      runtimeMode?: RuntimeMode;
+      gpuName?: string;
+      gpuUtil?: number;
+      gpuLive?: boolean;
+      performanceMode?: PerformanceMode;
+      jobs?: Job[];
+      timeline?: TimelineBar[];
+    }
   | { type: "toggleAutoRefresh" }
   | { type: "setComposer"; value: string }
   | { type: "commitUserMessage"; text: string }
@@ -148,7 +175,19 @@ export type StudioAction =
   | { type: "enqueueKind"; kindLabel: string }
   | { type: "focusJob"; jobId: string }
   | { type: "tickClock" }
-  | { type: "applySnapshot"; chatMode: "demo" | "live" }
+  | {
+      type: "applySnapshot";
+      chatMode: "demo" | "live";
+      runtimeMode?: RuntimeMode;
+      gpuName?: string;
+      gpuUtil?: number;
+      gpuLive?: boolean;
+      performanceMode?: PerformanceMode;
+      backgroundLabel?: string;
+      captures?: Capture[];
+      jobs?: Job[];
+      timeline?: TimelineBar[];
+    }
   | { type: "toggleMobileSheet"; sheet: Exclude<MobileSheet, "closed"> }
   | { type: "openMobileSheet"; sheet: Exclude<MobileSheet, "closed"> }
   | { type: "closeMobileSheet" }

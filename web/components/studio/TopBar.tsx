@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 
 import { botPresence, displayAuthor, isPinnedBot } from "@/lib/studio/bot-model";
 import { formatElapsed } from "@/lib/studio/format";
 
-import { IconChat, IconClose, IconLogo, IconMinus, IconPanels, IconSquare } from "./icons";
+import { IconChat, IconClose, IconLogo, IconMinus, IconPanels, IconSettings, IconSquare } from "./icons";
+import { SettingsDrawer } from "./SettingsDrawer";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { useStudio } from "./studio-context";
 
@@ -13,6 +15,7 @@ export function TopBar() {
   const { state, dispatch } = useStudio();
   const elapsed = formatElapsed(state.elapsedSec);
   const author = displayAuthor(state.botId, state.roster);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   function toggleFullscreen() {
     if (document.fullscreenElement) {
@@ -66,7 +69,15 @@ export function TopBar() {
         })}
       </div>
       <div className="aie-top-spacer" />
-      <ThemeSwitcher />
+      <div className="aie-top-tools">
+        <span className="aie-runtime-badge" data-runtime={state.runtimeMode} data-testid="runtime-badge">
+          {state.runtimeMode === "local" ? "Local" : "Demo"}
+        </span>
+        <button type="button" className="aie-icon-btn" aria-label="Studio settings" data-testid="open-settings" onClick={() => setSettingsOpen(true)}>
+          <IconSettings size={14} />
+        </button>
+        <ThemeSwitcher />
+      </div>
       <div className="aie-window" aria-label="Window">
         <button
           type="button"
@@ -109,7 +120,7 @@ export function TopBar() {
           <span className="aie-mobile-toggle-copy">
             <span>Agent Chat</span>
             <small>
-              {author} · {state.gpuLabel}
+              {author} · {state.gpuName}
             </small>
           </span>
         </button>
@@ -117,6 +128,7 @@ export function TopBar() {
           <IconClose size={16} />
         </Link>
       </div>
+      {settingsOpen ? <SettingsDrawer onClose={() => setSettingsOpen(false)} /> : null}
     </header>
   );
 }

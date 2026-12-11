@@ -3,12 +3,14 @@
 import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
 
 import { THEME_STORAGE_KEY, resolveTheme } from "@/design-system/themes";
+import type { ChatResponse } from "@/lib/aie/spine/types";
 import type { StudioBot } from "@/lib/studio/bot-model";
-import { authorFor, isBotId, isWorkspaceId } from "@/lib/studio/catalog";
+import { authorFor, isBotId, isWorkspaceId, kindLabelFor } from "@/lib/studio/catalog";
 import { localBotReply } from "@/lib/studio/replies";
 import { createInitialState, studioReducer } from "@/lib/studio/reducer";
 import { sheetForOverlayTarget } from "@/lib/studio/responsive";
-import type { Capture, ChatLine, Job, StudioAction } from "@/lib/studio/types";
+import { applySnapshotAction, syncLiveAction, type StudioSnapshotPayload } from "@/lib/studio/snapshot-client";
+import type { BotId, Capture, CaptureStatus, ChatLine, Job, PerformanceMode, StudioAction, TimelineBar } from "@/lib/studio/types";
 
 import { AgentDock } from "./AgentDock";
 import { BottomPane } from "./BottomPane";
@@ -19,6 +21,12 @@ import { TopBar } from "./TopBar";
 import { WatchList } from "./WatchList";
 import { CommandWorkspace, ImageWorkspace, MusicWorkspace, PipelineWorkspace, VideoWorkspace } from "./Workspaces";
 
+type QueuePayload = StudioSnapshotPayload & {
+  jobs?: Job[];
+  timeline?: TimelineBar[];
+  performanceMode?: string;
+};
+
 type StudioPayload = {
   roster?: StudioBot[];
   threads?: Record<string, ChatLine[]>;
@@ -27,7 +35,9 @@ type StudioPayload = {
   watchItems?: Capture[];
   settings?: { constantProduction?: boolean; performanceMode?: "ai" | "game" };
   pill?: string;
-  gpu?: { name?: string };
+  delegation?: { jobId?: string } | null;
+  reply?: string;
+  toolCalls?: ChatResponse["toolCalls"];
 };
 
 function serverPatch(data: StudioPayload, known: Set<string>, hydrateMode: boolean): StudioAction {
@@ -39,19 +49,32 @@ function serverPatch(data: StudioPayload, known: Set<string>, hydrateMode: boole
     patch: {
       roster: data.roster,
       threads: data.threads,
-      jobs: data.displayJobs ?? data.jobs,
+      jobs: data.displayJobs,
       captures: incoming,
       focusCaptureId: fresh.at(-1)?.id,
       productionOn: data.settings?.constantProduction,
       pill: data.pill,
-      gpuLabel: data.gpu?.name,
       hydrateMode,
-      performanceMode: data.settings?.performanceMode,
+      performanceMode: hydrateMode ? data.settings?.performanceMode : undefined,
     },
   };
 }
 
-async function deliver(botId: string, text: string, messageId: string, dispatch: (action: StudioAction) => void, known: Set<string>) {
+async function readJson(response: Response): Promise<QueuePayload> {
+  return (await response.json()) as QueuePayload;
+}
+
+function applyQueue(dispatch: (action: StudioAction) => void, data: QueuePayload) {
+  if (!Array.isArray(data.jobs) || !Array.isArray(data.timeline)) return;
+  dispatch({
+    type: "replaceJobs",
+    jobs: data.jobs,
+    timeline: data.timeline,
+    performanceMode: data.performanceMode === "game" ? "game" : "ai",
+  });
+}
+
+async function deliver(botId: BotId, text: string, messageId: string, dispatch: (action: StudioAction) => void, known: Set<string>) {
   try {
     const response = await fetch(botId === "team" ? "/api/studio/team-chat" : "/api/chat", {
       method: "POST",
@@ -64,7 +87,30 @@ async function deliver(botId: string, text: string, messageId: string, dispatch:
     });
     if (response.ok) {
       const data = (await response.json()) as StudioPayload;
-      dispatch(serverPatch(data, known, false));
+      if (data.threads || data.delegation || data.roster) {
+        dispatch(serverPatch(data, known, false));
+        if (!data.threads && data.reply) {
+          const tool = data.toolCalls?.[0];
+          const extra = tool ? `\n\n${tool.name} · ${tool.result.status} · executed: no` : "";
+          dispatch({
+            type: "appendLine",
+            botId,
+            role: "assistant",
+            author: authorFor(botId),
+            text: `${data.reply}${extra}`,
+          });
+        }
+        return;
+      }
+      const tool = data.toolCalls?.[0];
+      const extra = tool ? `\n\n${tool.name} · ${tool.result.status} · executed: no` : "";
+      dispatch({
+        type: "appendLine",
+        botId,
+        role: "assistant",
+        author: authorFor(botId),
+        text: `${data.reply ?? ""}${extra}`,
+      });
       return;
     }
   } catch {
@@ -79,9 +125,64 @@ async function deliver(botId: string, text: string, messageId: string, dispatch:
   });
 }
 
+async function postDecision(
+  dispatch: (action: StudioAction) => void,
+  body: { id: string; decision: "approved" | "revise"; note?: string; code?: string; kindLabel?: string },
+) {
+  try {
+    const response = await fetch("/api/studio/watchlist/decision", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) return;
+    applyQueue(dispatch, await readJson(response));
+  } catch {
+    // The on-screen review still stands if the local store is unreachable.
+  }
+}
+
+async function postJob(dispatch: (action: StudioAction) => void, kindLabel: string) {
+  try {
+    const response = await fetch("/api/studio/jobs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kindLabel }),
+    });
+    if (!response.ok) return;
+    applyQueue(dispatch, await readJson(response));
+  } catch {
+    // The optimistic queue entry remains visible.
+  }
+}
+
+async function postMode(dispatch: (action: StudioAction) => void, mode: PerformanceMode) {
+  try {
+    const [modeResponse] = await Promise.all([
+      fetch("/api/studio/mode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode }),
+      }),
+      fetch("/api/studio/production", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set", performanceMode: mode }),
+      }),
+    ]);
+    if (!modeResponse.ok) return;
+    applyQueue(dispatch, await readJson(modeResponse));
+  } catch {
+    // The mode switch already updated the local queue.
+  }
+}
+
 export function StudioApp() {
   const [state, dispatch] = useReducer(studioReducer, undefined, createInitialState);
+  const seenDecisions = useRef<Map<string, CaptureStatus>>(new Map());
   const knownCaptures = useRef(new Set(state.captures.map((capture) => capture.id)));
+  const autoRefresh = useRef(state.autoRefresh);
+  autoRefresh.current = state.autoRefresh;
 
   useLayoutEffect(() => {
     const root = document.querySelector(".aie-studio");
@@ -117,25 +218,33 @@ export function StudioApp() {
     if (mode === "guide") dispatch({ type: "startGuide" });
     if (mode === "takeover") dispatch({ type: "startTakeover" });
     if (mode === "background") dispatch({ type: "startBackground" });
+  }, []);
 
+  useEffect(() => {
     let cancelled = false;
-    void fetch("/api/studio/snapshot")
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error("snapshot"))))
-      .then((data: { chatMode?: string }) => {
+    let sawSnapshot = false;
+
+    async function pull(initial: boolean) {
+      try {
+        const response = await fetch("/api/studio/snapshot");
+        if (!response.ok) return;
+        const data = await readJson(response);
         if (cancelled) return;
-        dispatch({ type: "applySnapshot", chatMode: data.chatMode === "live" ? "live" : "demo" });
-      })
-      .catch(() => {
+        dispatch(initial ? applySnapshotAction(data) : syncLiveAction(data));
+        sawSnapshot = true;
+      } catch {
         // Deterministic catalog data is already on screen.
-      });
-    void fetch("/api/studio/workers")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data: { gpu?: { name?: string } } | null) => {
-        if (!cancelled && data?.gpu?.name) dispatch({ type: "setGpuLabel", label: data.gpu.name });
-      })
-      .catch(() => undefined);
+      }
+    }
+
+    void pull(true);
+    const timer = window.setInterval(() => {
+      if (!sawSnapshot || !autoRefresh.current) return;
+      void pull(false);
+    }, 8000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -151,7 +260,8 @@ export function StudioApp() {
         if (cancelled) return;
         dispatch(serverPatch(data, known, hydrate));
         hydrate = false;
-        if (data.settings?.constantProduction && data.settings.performanceMode === "ai" && (data.jobs?.some((job) => job.status === "queued") || data.displayJobs?.some((job) => job.status === "queued"))) {
+        const queued = data.displayJobs?.some((job) => job.status === "queued");
+        if (data.settings?.constantProduction && data.settings.performanceMode === "ai" && queued) {
           const pumped = await fetch("/api/studio/production", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -160,7 +270,7 @@ export function StudioApp() {
           if (pumped.ok && !cancelled) dispatch(serverPatch((await pumped.json()) as StudioPayload, known, false));
         }
       } catch {
-        // Deterministic catalog data stays on screen.
+        // The demo catalog stays on screen.
       }
     }
     void tick();
@@ -170,6 +280,25 @@ export function StudioApp() {
       window.clearInterval(timer);
     };
   }, []);
+
+  useEffect(() => {
+    for (const capture of state.captures) {
+      const previous = seenDecisions.current.get(capture.id);
+      seenDecisions.current.set(capture.id, capture.status);
+      if (!previous || previous === capture.status) continue;
+      if (capture.status === "approved") {
+        void postDecision(dispatch, { id: capture.id, decision: "approved" });
+      } else if (capture.status === "revision") {
+        void postDecision(dispatch, {
+          id: capture.id,
+          decision: "revise",
+          note: capture.note ?? "",
+          code: `${capture.code}-redo`,
+          kindLabel: kindLabelFor(capture.kind),
+        });
+      }
+    }
+  }, [state.captures]);
 
   useEffect(() => {
     const timer = window.setInterval(() => dispatch({ type: "tickClock" }), 1000);
@@ -191,6 +320,7 @@ export function StudioApp() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      if (document.querySelector("[data-testid='settings-drawer'], [data-testid='bot-builder'], [data-testid='workers-panel']")) return;
       if (state.controlMode === "guide" || state.controlMode === "takeover") {
         dispatch({ type: "takeBackControl" });
         return;
@@ -243,6 +373,14 @@ export function StudioApp() {
           dispatch({ type: "commitUserMessage", text: trimmed });
           void deliver(botId, trimmed, messageId, dispatch, knownCaptures.current);
         },
+        queueLocalJob: (kindLabel: string) => {
+          dispatch({ type: "enqueueKind", kindLabel });
+          void postJob(dispatch, kindLabel);
+        },
+        setPerformanceMode: (mode: PerformanceMode) => {
+          dispatch({ type: "setPerformanceMode", mode });
+          void postMode(dispatch, mode);
+        },
       }}
     >
       <div
@@ -251,6 +389,7 @@ export function StudioApp() {
         data-dock={state.dockCollapsed ? "collapsed" : "open"}
         data-bottom={state.bottomCollapsed ? "collapsed" : "open"}
         data-sheet={state.mobileSheet}
+        data-runtime={state.runtimeMode}
         data-testid="studio-root"
       >
         <TopBar />

@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { TIMELINE_END_MIN, TIMELINE_NOW_MIN, TIMELINE_START_MIN } from "@/lib/studio/catalog";
-import { formatAxisLabel, jobSummary, shortCode } from "@/lib/studio/format";
+import { formatAxisLabel, formatJobStatus, jobSummary, shortCode } from "@/lib/studio/format";
 
 import { useStudio } from "./studio-context";
 import { WorkersPanel } from "./WorkersPanel";
@@ -13,13 +13,6 @@ const SPAN = TIMELINE_END_MIN - TIMELINE_START_MIN;
 
 function leftPercent(minute: number): number {
   return ((minute - TIMELINE_START_MIN) / SPAN) * 100;
-}
-
-function jobLabel(status: string): string {
-  if (status === "completed") return "COMPLETED";
-  if (status === "rendering") return "RENDERING";
-  if (status === "failed") return "FAILED";
-  return "QUEUED";
 }
 
 export function BottomPane() {
@@ -122,7 +115,7 @@ export function BottomPane() {
                   <small>{job.kindLabel}</small>
                 </span>
                 <span className="aie-status" data-status={job.status}>
-                  {jobLabel(job.status)}
+                  {formatJobStatus(job.status)}
                 </span>
                 <span className="aie-bar" data-status={job.status} aria-hidden="true">
                   <span style={{ width: `${job.status === "queued" ? 100 : job.progress}%` }} />
@@ -169,7 +162,9 @@ export function BottomPane() {
         </div>
       </section>
       <footer className="aie-footer">
-        <span>Local render engine · {state.gpuLabel}</span>
+        <span>
+          {state.runtimeMode === "local" ? "Local render engine" : "Demo render engine"} · {state.gpuName}
+        </span>
         <span className="aie-footer-stats">
           <span>{summary.total} JOBS</span>
           <span className="aie-foot-ok">{summary.completed} COMPLETED</span>

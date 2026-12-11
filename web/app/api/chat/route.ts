@@ -4,7 +4,9 @@ import { runSpineChat } from "@/lib/aie/spine/chat";
 import { resolveChatMode } from "@/lib/aie/spine/mode";
 import { SPINE_TOOLS } from "@/lib/aie/spine/tools";
 import type { ChatMessage } from "@/lib/aie/spine/types";
+import { isBotId } from "@/lib/studio/catalog";
 import { studioDataDir } from "@/lib/studio/data-dir";
+import { tryStudioOllamaReply } from "@/lib/studio/local/studio-chat";
 import { handleStudioMessage } from "@/lib/studio/studio-chat";
 
 export const runtime = "nodejs";
@@ -48,9 +50,13 @@ export async function POST(request: Request) {
       messages?: unknown;
       studio?: { botId?: unknown; messageId?: unknown; module?: unknown };
     };
-    const studioBot = typeof body.studio?.botId === "string" ? body.studio.botId : "";
+    const messages = normalizeMessages(body.messages);
+    if (messages.length === 0) {
+      return NextResponse.json({ error: "Send at least one chat message." }, { status: 400 });
+    }
+
+    const studioBot = typeof body.studio?.botId === "string" && isBotId(body.studio.botId) ? body.studio.botId : "";
     if (studioBot) {
-      const messages = normalizeMessages(body.messages);
       const text = messages.at(-1)?.content ?? "";
       const result = await handleStudioMessage(studioDataDir(), {
         botId: studioBot,
@@ -59,12 +65,17 @@ export async function POST(request: Request) {
         module: typeof body.studio?.module === "string" ? body.studio.module : undefined,
       });
       if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
-      return NextResponse.json(result);
-    }
+      if (result.delegation) return NextResponse.json(result);
 
-    const messages = normalizeMessages(body.messages);
-    if (messages.length === 0) {
-      return NextResponse.json({ error: "Send at least one chat message." }, { status: 400 });
+      if (studioBot === "coordinator" || studioBot === "team") {
+        const ollamaReply = await tryStudioOllamaReply(studioBot, messages);
+        if (ollamaReply) {
+          return NextResponse.json({ ...result, mode: "live", reply: ollamaReply, toolCalls: [], source: "ollama" });
+        }
+        const spine = await runSpineChat(messages);
+        return NextResponse.json({ ...result, ...spine });
+      }
+      return NextResponse.json({ ...result, source: result.mode === "live" ? "ollama" : "local" });
     }
 
     const result = await runSpineChat(messages);

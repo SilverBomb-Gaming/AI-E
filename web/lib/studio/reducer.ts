@@ -1,14 +1,12 @@
 import { DEFAULT_THEME_ID, resolveTheme } from "@/design-system/themes";
 
 import { attachmentLabel } from "./attachments";
-import { builtinStudioBots, pillForProduction } from "./bot-model";
+import { builtinStudioBots } from "./bot-model";
 import { authorFor, BOTS, INITIAL_CAPTURES, INITIAL_JOBS, INITIAL_THREADS, INITIAL_TIMELINE, kindLabelFor } from "./catalog";
-import { computeGpu } from "./format";
-import { buildQueuedJob } from "./jobs";
+import { backgroundActivityLabel, computeGpu, DEFAULT_BACKGROUND_LABEL } from "./format";
+import { applyPerformanceModeToQueue, buildQueuedJob } from "./jobs";
 import { scriptFor } from "./scripts";
 import type { Capture, ChatLine, Job, StudioAction, StudioState, TimelineBar } from "./types";
-
-const BACKGROUND_LABEL = "Rendering episode captions...";
 
 function cloneThreads(): StudioState["threads"] {
   const threads: Record<string, ChatLine[]> = {};
@@ -47,9 +45,12 @@ export function createInitialState(): StudioState {
     filter: "all",
     playing: false,
     gpuUtil: computeGpu(performanceMode, elapsedSec, autoRefresh),
+    gpuName: "Demo GPU",
+    gpuLive: false,
+    runtimeMode: "demo",
     performanceMode,
     autoRefresh,
-    backgroundLabel: BACKGROUND_LABEL,
+    backgroundLabel: DEFAULT_BACKGROUND_LABEL,
     elapsedSec,
     backgroundFocused: false,
     chatMode: "demo",
@@ -98,6 +99,17 @@ function mergeCaptures(local: Capture[], incoming: Capture[]): Capture[] {
   return [...local, ...incoming.filter((capture) => !seen.has(capture.id))];
 }
 
+function keepProductionJobs(current: Job[], next: Job[]): Job[] {
+  const incomingIds = new Set(next.map((job) => job.id));
+  const kept = current.filter((job) => job.id.startsWith("prod-") && !incomingIds.has(job.id));
+  return [...next, ...kept];
+}
+
+function keepOutputCaptures(current: Capture[], next: Capture[]): Capture[] {
+  const extras = current.filter((capture) => capture.id.startsWith("out-") && !next.some((item) => item.id === capture.id));
+  return [...next, ...extras];
+}
+
 function barsForJobs(timeline: TimelineBar[], jobs: Job[]): TimelineBar[] {
   const codes = new Set(timeline.map((bar) => bar.code));
   const extra = jobs
@@ -114,6 +126,7 @@ function barsForJobs(timeline: TimelineBar[], jobs: Job[]): TimelineBar[] {
 }
 
 function withGpu(state: StudioState): StudioState {
+  if (state.gpuLive) return state;
   return {
     ...state,
     gpuUtil: computeGpu(state.performanceMode, state.elapsedSec, state.autoRefresh),
@@ -218,6 +231,7 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
       if (!state.playing) return state;
       const current = displayedCapture(state);
       if (!current) return state;
+      if (current.mediaUrl && (current.kind === "video" || current.kind === "audio")) return state;
       const playheadSec = Math.min(current.durationSec, current.playheadSec + 1);
       return {
         ...state,
@@ -227,29 +241,36 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
         ),
       };
     }
-    case "setPerformanceMode":
+    case "setPerformanceMode": {
+      const jobs = applyPerformanceModeToQueue(state.jobs, action.mode);
+      const timeline = applyPerformanceModeToQueue(state.timeline, action.mode);
+      const backgroundLabel =
+        action.mode === "game"
+          ? backgroundActivityLabel(action.mode, jobs)
+          : state.productionOn
+            ? "Constant Production · Auto-Run"
+            : backgroundActivityLabel(action.mode, jobs);
       return withGpu({
         ...state,
         performanceMode: action.mode,
-        backgroundLabel: pillForProduction({
-          performanceMode: action.mode,
-          constantProduction: state.productionOn,
-          activeTitle: state.backgroundLabel.startsWith("Constant Production · ") && !state.backgroundLabel.endsWith("Auto-Run")
-            ? state.backgroundLabel.slice("Constant Production · ".length)
-            : undefined,
-        }),
+        jobs,
+        timeline,
+        backgroundLabel,
       });
+    }
     case "setProduction":
       return {
         ...state,
         productionOn: action.on,
-        backgroundLabel: pillForProduction({
-          performanceMode: state.performanceMode,
-          constantProduction: action.on,
-        }),
+        backgroundLabel:
+          state.performanceMode === "game"
+            ? backgroundActivityLabel("game", state.jobs)
+            : action.on
+              ? "Constant Production · Auto-Run"
+              : backgroundActivityLabel(state.performanceMode, state.jobs),
       };
     case "setGpuLabel":
-      return { ...state, gpuLabel: action.label.trim() || "Local GPU" };
+      return { ...state, gpuLabel: action.label.trim() || state.gpuName || "Local GPU" };
     case "toggleAutoRefresh":
       return withGpu({ ...state, autoRefresh: !state.autoRefresh });
     case "setComposer":
@@ -294,17 +315,20 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
       const note = state.revisionDraft.trim();
       if (!current || !note) return state;
       const seq = state.seq + 1;
+      const queuedStatus = state.performanceMode === "game" ? ("paused" as const) : ("queued" as const);
       const job = {
         id: `job-${seq}`,
         code: `${current.code}-redo`,
         kindLabel: kindLabelFor(current.kind),
-        status: "queued" as const,
+        status: queuedStatus,
         progress: 0,
         startMin: 56 + (state.jobs.length % 4) * 5,
         durationMin: 12,
         lane: state.jobs.length % 4,
         frame: current.frame,
         note,
+        captureId: current.id,
+        pausedFrom: queuedStatus === "paused" ? ("queued" as const) : undefined,
       };
       const captures = state.captures.map((capture) =>
         capture.id === current.id
@@ -323,7 +347,15 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
         jobs: [...state.jobs, job],
         timeline: [
           ...state.timeline,
-          { id: `bar-${seq}`, code: job.code, start: job.startMin, dur: job.durationMin, status: "queued", lane: job.lane },
+          {
+            id: `bar-${seq}`,
+            code: job.code,
+            start: job.startMin,
+            dur: job.durationMin,
+            status: queuedStatus,
+            lane: job.lane,
+            pausedFrom: job.pausedFrom,
+          },
         ],
         revisionOpen: false,
         revisionDraft: "",
@@ -353,13 +385,14 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
       };
     }
     case "startBackground": {
-      const text = `${BACKGROUND_LABEL} Background mode leaves the workspace with you. No control is being driven.`;
+      const activity = backgroundActivityLabel(state.performanceMode, state.jobs);
+      const text = `${activity} Background mode leaves the workspace with you. No control is being driven.`;
       const next: StudioState = {
         ...state,
         controlMode: "background",
         overlay: null,
         agentStep: 0,
-        backgroundLabel: BACKGROUND_LABEL,
+        backgroundLabel: activity,
         backgroundFocused: true,
         dockCollapsed: false,
       };
@@ -412,8 +445,68 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
     }
     case "tickClock":
       return withGpu({ ...state, elapsedSec: state.elapsedSec + 1 });
-    case "applySnapshot":
-      return { ...state, chatMode: action.chatMode };
+    case "replaceJobs": {
+      const performanceMode = action.performanceMode ?? state.performanceMode;
+      const jobs = keepProductionJobs(state.jobs, action.jobs);
+      const next: StudioState = {
+        ...state,
+        jobs,
+        timeline: action.timeline,
+        performanceMode,
+        backgroundLabel: state.productionOn && performanceMode === "ai" ? "Constant Production · Auto-Run" : backgroundActivityLabel(performanceMode, jobs),
+      };
+      return next.gpuLive ? next : withGpu(next);
+    }
+    case "syncLive": {
+      if (state.revisionOpen) {
+        return {
+          ...state,
+          runtimeMode: action.runtimeMode ?? state.runtimeMode,
+          gpuName: action.gpuName ?? state.gpuName,
+          gpuLive: action.gpuLive ?? state.gpuLive,
+          gpuUtil: action.gpuLive && typeof action.gpuUtil === "number" ? action.gpuUtil : state.gpuUtil,
+        };
+      }
+      const performanceMode = action.performanceMode ?? state.performanceMode;
+      const jobs = keepProductionJobs(state.jobs, action.jobs ?? state.jobs);
+      const timeline = action.timeline ?? state.timeline;
+      const gpuLive = action.gpuLive ?? state.gpuLive;
+      return {
+        ...state,
+        runtimeMode: action.runtimeMode ?? state.runtimeMode,
+        gpuName: action.gpuName ?? state.gpuName,
+        gpuLive,
+        gpuUtil: gpuLive && typeof action.gpuUtil === "number" ? action.gpuUtil : state.gpuUtil,
+        performanceMode,
+        jobs,
+        timeline,
+        backgroundLabel: state.productionOn && performanceMode === "ai" ? state.backgroundLabel : backgroundActivityLabel(performanceMode, jobs),
+      };
+    }
+    case "applySnapshot": {
+      const performanceMode = action.performanceMode ?? state.performanceMode;
+      const jobs = keepProductionJobs(state.jobs, action.jobs ?? state.jobs);
+      const timeline = action.timeline ?? state.timeline;
+      const captures = keepOutputCaptures(state.captures, action.captures ?? state.captures);
+      const gpuLive = action.gpuLive ?? state.gpuLive;
+      const activeStillThere = captures.some((capture) => capture.id === state.activeCaptureId);
+      const next: StudioState = {
+        ...state,
+        chatMode: action.chatMode,
+        runtimeMode: action.runtimeMode ?? state.runtimeMode,
+        performanceMode,
+        jobs,
+        timeline,
+        captures,
+        activeCaptureId: activeStillThere ? state.activeCaptureId : (captures[0]?.id ?? state.activeCaptureId),
+        revisionOpen: activeStillThere ? state.revisionOpen : false,
+        gpuLive,
+        gpuName: action.gpuName ?? state.gpuName,
+        gpuUtil: typeof action.gpuUtil === "number" ? action.gpuUtil : state.gpuUtil,
+        backgroundLabel: action.backgroundLabel ?? backgroundActivityLabel(performanceMode, jobs),
+      };
+      return gpuLive ? next : withGpu(next);
+    }
     case "applyServer": {
       const patch = action.patch;
       const threads = { ...state.threads };

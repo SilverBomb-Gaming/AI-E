@@ -1,102 +1,69 @@
-# Local studio backend
+# AI-E Studio local backend
 
-`/studio` keeps its Pro Studio layout and adds a portable local backend: a bot roster, team chat, and a single-job production runner. Nothing in this layer hardcodes a drive letter, a machine name, or a GPU model. Local tools run only as programs the user installed.
+`/studio` is a local-first workstation. On your own PC it reads the GPU, talks to Ollama, scans the watch folders you configure, and stores review decisions and the job queue on disk. On a hosted preview such as Vercel, the same UI stays up in **Demo** mode and keeps the built-in captures and queue.
 
-## Where state lives
+The public site at `/` is unchanged.
 
-Resolution order:
+## Run it
 
-1. `AIE_STUDIO_DATA_DIR` when it is set
-2. `~/.aie-studio` when that directory can be created and written
-3. a repo-local `.aie-studio` directory
-4. the system temp directory on hosted previews where home and the repo are not writable
+From `web/`:
 
-Files:
+```bash
+npm ci
+npm run dev
+```
 
-| File | Contents |
+Open `http://127.0.0.1:3000/studio`. The top bar shows **Local** when this process is running on a machine, and **Demo** when `VERCEL` is set or `AIE_STUDIO_FORCE_DEMO=1`.
+
+Settings live in a JSON file created on first use:
+
+1. `AIE_STUDIO_DATA_DIR`, if you set it
+2. otherwise `~/.aie-studio`
+3. otherwise a `.aie-studio` directory in the current working directory
+4. otherwise the system temp directory
+
+Nothing in the studio assumes a drive letter, a machine name, or a particular GPU.
+
+## Settings
+
+Open **Studio settings** from the top bar.
+
+- **Watch folders.** Each entry has a label, a path (`~/Videos` or any absolute path), and a module: `video`, `music`, `image`, or `3d`. The scan is read-only, skips hidden names and symlinks, and stops two directories down. Supported files are `.mp4`, `.webm`, `.mov`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.wav`, `.mp3`, and `.glb`.
+- **Ollama.** Default base URL is `http://127.0.0.1:11434` (or `OLLAMA_BASE_URL` / `AIE_STUDIO_OLLAMA_URL` the first time the file is created). The model you pick is saved. If you leave it blank, Studio uses the first model reported by `/api/tags`. **Test Ollama and GPU** saves, then checks both.
+- **GPU.** Studio runs `nvidia-smi` with a 1500ms timeout and shows the adapter name and utilization it returns. If that command is missing, the meter says **CPU Only**. Demo mode says **Demo GPU**. An optional GPU guard URL is checked with a read-only GET (the origin alone is requested at `/health`). It never sends a job or signals another process.
+- **Modules.** Disable video, music, image, or 3D to skip those watch folders.
+- **Remote access.** Off by default, so the page on this PC needs no token. Turn it on to require a bearer token for any host that is not loopback. Set `AIE_STUDIO_API_TOKEN` yourself, or let Studio write `studio-api-token` in the data directory (mode `0600` where the platform allows it). Paste that token into **Browser unlock token** on a remote browser so media requests can send the cookie. Loopback requests stay open so the PC UI keeps working. Put the port only on a tailnet or a tunnel you control. The Host header is a convenience for localhost, not a firewall.
+
+`GET /api/studio/health` returns `{ ok, service, runtime, auth }` for a connection check.
+
+## What the API stores
+
+| Route | Role |
 | --- | --- |
-| `studio-bots.json` | Bot roster |
-| `studio-state.json` | Per-bot threads, Team Chat, FIFO jobs, watch-list outputs, processed-file fingerprints, settings |
-| `inbox/<module>/` | Default watch folders, stored as relative paths |
-| `outputs/<module>/` | Worker previews and manifests |
+| `GET` / `PUT /api/studio/settings` | `studio-settings.json` |
+| `GET /api/studio/system` | GPU, Ollama, and guard probe |
+| `GET /api/studio/snapshot` | One payload for the workstation |
+| `POST /api/studio/mode` | `ai` or `game` in `studio-state.json` |
+| `GET /api/studio/watchlist` | Configured media, or the demo captures |
+| `POST /api/studio/watchlist/decision` | `approved` or `revise` (revise also queues a redo) |
+| `GET /api/studio/media?id=` | Streams one allowlisted file, with range requests |
+| `GET` / `POST /api/studio/jobs` | Persisted queue |
+| `POST /api/studio/session` | Sets an HttpOnly cookie when the bearer token matches |
+| `POST /api/chat` | Ollama when the body includes `studio.botId` and a local model answers; otherwise the existing deterministic reply |
 
-Original media stays where the user put it. Workers write only under `outputs/`.
+Game mode marks queued and running studio jobs `paused` and sets the status pill to `GAME MODE • PAUSED`. It does not signal, kill, or rewrite any process outside this queue. Switching back to AI mode resumes those jobs to the status they had. A running job shows `RUNNING` in the queue and updates the top pill.
 
-## Demo and hosted previews
+Approve and Revise are written to `studio-state.json`, so a reload keeps them. With no watch folders, or on a hosted preview, Watch List stays on the demo captures.
 
-`AIE_STUDIO_FORCE_DEMO=1`, `AIE_FORCE_DEMO=1`, or `VERCEL=1` turns on demo behavior:
+Chat context sent to Ollama is the short studio system prompt plus the recent turns. It does not include folder listings or tokens.
 
-- Bot replies are deterministic. Ollama is not called.
-- ffmpeg, ffprobe, and Blender are not launched.
-- Workers still record a dry-run manifest and can place a pending Watch List item so the workstation stays usable.
+## Remote access
 
-The public spine `POST /api/chat` is unchanged unless the body includes `studio.botId`.
+**Tailscale.** Install Tailscale on this PC and on the device you want to use. Run `npm run dev` (or `npm run build && npm start`) and open `http://<tailscale-ip>:3000/studio`. With remote access enabled, unlock the browser with the local token or send `Authorization: Bearer <token>`.
 
-## Bot teams
+**Cloudflare Tunnel.** Point a tunnel at `http://127.0.0.1:3000`. Use the same bearer token. Prefer a private hostname. Studio does not open an extra public relay of its own.
 
-`GET /api/studio/bots` seeds six built-in bots the first time it runs: AI-E Coordinator, Video Bot, Music Bot, Image Bot, 3D / BABYLON Bot, and GitHub Scout.
-
-Each bot stores `id`, `name`, `role`, `module` (`coordinator | video | music | image | 3d | research | custom`), `systemPrompt`, `model` (`auto` or an Ollama model name), `allowedWatchFolderIds`, `enabled`, `status` (`idle | working | waiting | paused | error`), and `builtIn`.
-
-`POST /api/studio/bots` creates a custom bot. `PUT /api/studio/bots/[id]` edits any bot, including built-ins. `DELETE /api/studio/bots/[id]` deletes custom bots and returns 409 for built-ins.
-
-The Bot Team section in the sidebar and the mobile nav drawer has **+ New Bot** and **Manage Bot**. The builder edits name, role, system prompt, model, module, enabled, and allowed watch folders.
-
-## Team chat and delegation
-
-Per-bot transcripts and the shared Team Chat feed live in `studio-state.json`.
-
-- `POST /api/chat` with `studio.botId` speaks as that bot.
-- `GET /api/studio/team-chat` and `POST /api/studio/team-chat` read and post the shared feed.
-
-When AI-E Coordinator or Team Chat receives a request such as “run video pass on …”, “queue a thumbnail …”, or the **Delegate Job** action, the coordinator:
-
-1. Picks the enabled specialist for that module (built-in preferred, otherwise a custom bot with the same module or a named custom bot).
-2. Writes a `handoff` entry on Team Chat.
-3. Sets the specialist to `waiting` (or `paused` in Game Mode).
-4. Enqueues a FIFO job.
-
-While the job runs the specialist is `working`. When it finishes the specialist returns to `idle`, or `error` if the worker failed.
-
-If Ollama is running and demo mode is off, each bot calls `POST {base}/api/chat` with its own `systemPrompt`. `model: "auto"` uses Settings’ Ollama model, then the first model Ollama reports. The base URL is Settings, then `OLLAMA_BASE_URL`, then `http://127.0.0.1:11434`. If Ollama is down, or demo mode is on, the reply is deterministic and does not claim that a file changed.
-
-## Workers
-
-Adapters live in `web/lib/studio/workers/` and implement `StudioWorkerAdapter`: `id`, `module`, `label`, `checkAvailability()`, `execute(job, context)`.
-
-| Adapter | Local tool | What a real pass does |
-| --- | --- | --- |
-| `video` | `ffmpeg` / `ffprobe` on `PATH` or a configured path | Probe duration and size, write an 8-second preview and a thumbnail under `outputs/video/` |
-| `image` | Node file tools; optional `ffmpeg` when a still is wider than 1280 | Read header metadata and copy a preview under `outputs/image/` |
-| `music` | `ffmpeg` / `ffprobe` | Probe audio metadata into `outputs/music/` |
-| `3d` | `blender --version`, and a background inspect for `.blend` files | Write an inspect note under `outputs/3d/` without saving the scene |
-| `research`, `custom` | none | Write a local note |
-
-`GET /api/studio/workers` reports ffmpeg, Blender, Ollama, and GPU. A missing ffmpeg result says `ffmpeg not detected` and the video adapter dry-runs instead of failing the queue. AI-E does not bundle ffmpeg, Blender, Ollama, or model weights.
-
-GPU name comes from `nvidia-smi` when that tool exists. Otherwise the label is `Local GPU`.
-
-## Constant Production
-
-`GET /api/studio/production` returns settings, the FIFO queue, and Watch List outputs. `POST /api/studio/production` accepts:
-
-| `action` | Effect |
-| --- | --- |
-| `set` | Toggle `constantProduction` and `performanceMode` (`ai` or `game`) |
-| `settings` | Save Ollama model, GPU guard URL, binary paths, and watch-folder paths |
-| `scan` | Enqueue new files from enabled watch folders |
-| `enqueue-test` | Queue a worker test for a module |
-| `pump` | Run the next queued job when production is on and mode is AI |
-
-The runner is single-concurrency: one heavy job at a time. Files are deduped by resolved path, mtime, and size. A changed file can be queued again. Completed outputs are appended to the Watch List as `pending` so Approve and Revise still apply.
-
-**Game Mode** stops new jobs immediately. The status pill and the queue toggle read `GAME MODE • PAUSED`. The queue is kept. Switching back to **AI Mode** resumes the FIFO.
-
-If `gpuGuardUrl` is set, the runner performs a read-only GET before a heavy job. A JSON body with `"busy": true` or `"status": "busy"` leaves the job queued and tries again later. An unreachable guard does not block the machine.
-
-The queue header shows **Auto-Run** or **Paused**, plus **Workers**. Every autopilot workspace can queue a worker test. Watch-folder paths default to `inbox/video`, `inbox/image`, `inbox/music`, and `inbox/3d` inside the data directory. Absolute paths are allowed only when the user types them; the app does not ship any.
-
-## Checks
+## Tests
 
 From `web/`:
 
@@ -105,3 +72,20 @@ npm test
 npx tsc --noEmit
 npx eslint . --max-warnings=0
 ```
+
+The suite covers GPU and Ollama parsing, missing-command fallback, settings validation, watch scanning, media path checks, persisted Approve / Revise, game-mode pause, and the bearer token.
+
+## Bot teams and Constant Production
+
+The bot roster is `studio-bots.json` in the same data directory. Built-in bots can be edited. Custom bots can be created, edited, and deleted from **+ New Bot** and **Manage Bot**.
+
+Team Chat and the single-concurrency production queue are stored in `studio-production.json`, separate from the review queue in `studio-state.json`.
+
+- `GET` / `POST /api/studio/bots` and `PUT` / `DELETE /api/studio/bots/[id]`
+- `GET` / `POST /api/studio/team-chat`
+- `GET /api/studio/workers` reports ffmpeg, Blender, Ollama, and the GPU
+- `POST /api/studio/production` toggles Constant Production, scans watch folders, and runs one queued job at a time
+
+Coordinator and Team Chat messages that ask to run, queue, or review a video, thumbnail, music cue, image, or 3D scene enqueue a real job and post a handoff. Workers call user-installed `ffmpeg`, `ffprobe`, and `blender` as child processes, write previews under `outputs/`, and do not modify source files. Missing tools are reported in Worker Status and the job dry-runs.
+
+Constant Production is **Auto-Run** or **Paused** in the job queue. Game Mode pauses new production jobs and the review queue, and keeps both queues. Completed worker outputs appear on the Watch List as pending review.

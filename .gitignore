@@ -67,5 +67,6 @@ project_registry/*.local.json
 app_state.json
 project_registry/projects.json
 
-# Portable studio data (bots, queue, outputs). Never commit machine state.
+# AI-E Studio local runtime (settings, bots, queue, outputs, generated API token)
 .aie-studio/
+web/.aie-studio/

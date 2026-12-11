@@ -69,7 +69,9 @@ Below `1024px` the same tokens and components stack into a scrolling page (`min-
 
 ## Local data
 
-`GET /api/studio/snapshot` reports the demo catalog plus the existing spine mode (`demo` or `live`). The page renders that same catalog immediately, so the workstation still works if the request fails. Bot roster, Team Chat, and the FIFO runner persist under the portable studio data directory. See `docs/local-backend.md`. Coordinator and Team Chat can delegate a local job; with no Ollama process they stay on the deterministic reply. Command runs `planBoundedRequest` in the browser. No drive-letter paths belong in this UI. The GPU label stays `Local GPU` until a local tool reports a name.
+`GET /api/studio/snapshot` reports either the live local studio (GPU, Ollama, watch folders, and the persisted queue) or the demo catalog when the process is a hosted preview. The page renders the demo catalog immediately, so the workstation still works if the request fails. A `Local` or `Demo` badge in the top bar shows which one is active.
+
+Coordinator and Team Chat can delegate a job to a specialist bot. When a local Ollama model answers, that reply is used. Otherwise Coordinator and Team Chat stay on `plan_bounded_request`, and the other bots stay on `localBotReply`. Settings, watch folders, bot teams, and Constant Production are described in `docs/local-backend.md`. No fixed drive letters or GPU names belong in this UI.
 
 ## Add a workspace
 

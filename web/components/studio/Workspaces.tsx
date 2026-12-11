@@ -8,6 +8,7 @@ import { planBoundedRequest } from "@/lib/aie/spine/planner";
 import type { BoundedPlan } from "@/lib/aie/spine/types";
 
 import type { BotModule } from "@/lib/studio/bot-model";
+import { formatJobStatus } from "@/lib/studio/format";
 import type { Capture, ChatLine, Job } from "@/lib/studio/types";
 
 import { useStudio } from "./studio-context";
@@ -130,7 +131,7 @@ export function CommandWorkspace() {
 }
 
 export function VideoWorkspace() {
-  const { dispatch, state } = useStudio();
+  const { queueLocalJob, state } = useStudio();
   const jobs = state.jobs.filter((job) => job.kindLabel === "Video Render");
   return (
     <Frame title="VIDEO AUTOPILOT" subtitle="Queue a local episode render. Captions keep running in the background." testId="workspace-view-video">
@@ -138,7 +139,7 @@ export function VideoWorkspace() {
         className="aie-panel"
         onSubmit={(event) => {
           event.preventDefault();
-          dispatch({ type: "enqueueKind", kindLabel: "Video Render" });
+          queueLocalJob("Video Render");
         }}
       >
         <h2>Render settings</h2>
@@ -168,7 +169,7 @@ export function VideoWorkspace() {
             <div key={job.id} className="aie-stage-row">
               <span>{job.code}</span>
               <span className="aie-status" data-status={job.status}>
-                {job.status.toUpperCase()}
+                {formatJobStatus(job.status)}
               </span>
             </div>
           ))}
@@ -179,7 +180,7 @@ export function VideoWorkspace() {
 }
 
 export function MusicWorkspace() {
-  const { dispatch, state } = useStudio();
+  const { queueLocalJob, state } = useStudio();
   const jobs = state.jobs.filter((job) => job.kindLabel === "Audio Render");
   return (
     <Frame title="MUSIC AUTOPILOT" subtitle="Queue a local score cue. Stems never leave this machine." testId="workspace-view-music">
@@ -187,7 +188,7 @@ export function MusicWorkspace() {
         className="aie-panel"
         onSubmit={(event) => {
           event.preventDefault();
-          dispatch({ type: "enqueueKind", kindLabel: "Audio Render" });
+          queueLocalJob("Audio Render");
         }}
       >
         <h2>Cue</h2>
@@ -214,7 +215,7 @@ export function MusicWorkspace() {
             <div key={job.id} className="aie-stage-row">
               <span>{job.code}</span>
               <span className="aie-status" data-status={job.status}>
-                QUEUED
+                {formatJobStatus(job.status)}
               </span>
             </div>
           ))}
@@ -225,14 +226,14 @@ export function MusicWorkspace() {
 }
 
 export function ImageWorkspace() {
-  const { dispatch } = useStudio();
+  const { queueLocalJob } = useStudio();
   return (
     <Frame title="IMAGE AUTOPILOT" subtitle="Queue a local still. The preview below is the studio capture, not a cloud generation." testId="workspace-view-image">
       <form
         className="aie-panel"
         onSubmit={(event) => {
           event.preventDefault();
-          dispatch({ type: "enqueueKind", kindLabel: "Image Render" });
+          queueLocalJob("Image Render");
         }}
       >
         <h2>Still</h2>
@@ -269,7 +270,7 @@ const PIPELINE_STAGES = [
 ];
 
 export function PipelineWorkspace() {
-  const { dispatch } = useStudio();
+  const { queueLocalJob } = useStudio();
   return (
     <Frame title="3D PIPELINE" subtitle="Queue a review-gated validation pass. This does not edit Unity or Babylon scenes." testId="workspace-view-pipeline">
       <div className="aie-panel">
@@ -285,7 +286,7 @@ export function PipelineWorkspace() {
           ))}
         </div>
         <div className="aie-inline-actions" style={{ marginTop: 12 }}>
-          <button type="button" className="aie-btn aie-btn-primary" onClick={() => dispatch({ type: "enqueueKind", kindLabel: "3D Pipeline" })}>
+          <button type="button" className="aie-btn aie-btn-primary" onClick={() => queueLocalJob("3D Pipeline")}>
             Queue validation pass
           </button>
           <WorkerTestButton module="3d" />
