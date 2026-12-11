@@ -71,7 +71,7 @@ Below `1024px` the same tokens and components stack into a scrolling page (`min-
 
 `GET /api/studio/snapshot` reports either the live local studio (GPU, Ollama, watch folders, and the persisted queue) or the demo catalog when the process is a hosted preview. The page renders the demo catalog immediately, so the workstation still works if the request fails. A `Local` or `Demo` badge in the top bar shows which one is active.
 
-Coordinator, Team Chat, and the specialist bots post to `POST /api/chat`. When a local Ollama model answers, that reply is used. Otherwise Coordinator and Team Chat stay on `plan_bounded_request`, and the other bots stay on `localBotReply`. Command runs `planBoundedRequest` in the browser. Settings, watch folders, and the job queue are described in `docs/local-backend.md`. No fixed drive letters or GPU names belong in this UI.
+Coordinator and Team Chat can delegate a job to a specialist bot. When a local Ollama model answers, that reply is used. Otherwise Coordinator and Team Chat stay on `plan_bounded_request`, and the other bots stay on `localBotReply`. Settings, watch folders, bot teams, and Constant Production are described in `docs/local-backend.md`. No fixed drive letters or GPU names belong in this UI.
 
 ## Add a workspace
 
@@ -81,9 +81,7 @@ Coordinator, Team Chat, and the specialist bots post to `POST /api/chat`. When a
 
 ## Add a bot
 
-1. Add an id to `BotId`, a row in `BOTS` (presence, label, and whether it is pinned in the top bar), and a seed thread in `INITIAL_THREADS`.
-2. Add a branch in `localBotReply`.
-3. The sidebar lists `BOTS` plus Team Chat. No extra nav markup is required for a normal bot.
+Use **+ New Bot** in the Bot Team section. The roster is stored in `studio-bots.json`. Built-in bots can be edited from **Manage Bot**; custom bots can also be deleted. A code-level built-in still needs a seed in `builtinStudioBots()`, a thread in `INITIAL_THREADS`, and a `localBotReply` branch.
 
 ## Add an overlay target
 

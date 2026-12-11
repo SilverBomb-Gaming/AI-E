@@ -5,8 +5,9 @@ import { resolveChatMode } from "@/lib/aie/spine/mode";
 import { SPINE_TOOLS } from "@/lib/aie/spine/tools";
 import type { ChatMessage } from "@/lib/aie/spine/types";
 import { isBotId } from "@/lib/studio/catalog";
+import { studioDataDir } from "@/lib/studio/data-dir";
 import { tryStudioOllamaReply } from "@/lib/studio/local/studio-chat";
-import { localBotReply } from "@/lib/studio/replies";
+import { handleStudioMessage } from "@/lib/studio/studio-chat";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,35 +44,38 @@ export async function GET() {
   });
 }
 
-function readStudioBot(value: unknown): string | null {
-  if (!value || typeof value !== "object") return null;
-  const botId = (value as { botId?: unknown }).botId;
-  return typeof botId === "string" && isBotId(botId) ? botId : null;
-}
-
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as { messages?: unknown; studio?: unknown };
+    const body = (await request.json()) as {
+      messages?: unknown;
+      studio?: { botId?: unknown; messageId?: unknown; module?: unknown };
+    };
     const messages = normalizeMessages(body.messages);
     if (messages.length === 0) {
       return NextResponse.json({ error: "Send at least one chat message." }, { status: 400 });
     }
 
-    const studioBot = readStudioBot(body.studio);
-    if (studioBot && isBotId(studioBot)) {
-      const ollamaReply = await tryStudioOllamaReply(studioBot, messages);
-      if (ollamaReply) {
-        return NextResponse.json({ mode: "live", reply: ollamaReply, toolCalls: [], source: "ollama" });
+    const studioBot = typeof body.studio?.botId === "string" && isBotId(body.studio.botId) ? body.studio.botId : "";
+    if (studioBot) {
+      const text = messages.at(-1)?.content ?? "";
+      const result = await handleStudioMessage(studioDataDir(), {
+        botId: studioBot,
+        text,
+        messageId: typeof body.studio?.messageId === "string" ? body.studio.messageId : undefined,
+        module: typeof body.studio?.module === "string" ? body.studio.module : undefined,
+      });
+      if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+      if (result.delegation) return NextResponse.json(result);
+
+      if (studioBot === "coordinator" || studioBot === "team") {
+        const ollamaReply = await tryStudioOllamaReply(studioBot, messages);
+        if (ollamaReply) {
+          return NextResponse.json({ ...result, mode: "live", reply: ollamaReply, toolCalls: [], source: "ollama" });
+        }
+        const spine = await runSpineChat(messages);
+        return NextResponse.json({ ...result, ...spine });
       }
-      if (studioBot !== "coordinator" && studioBot !== "team") {
-        const last = [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
-        return NextResponse.json({
-          mode: "demo",
-          reply: localBotReply(studioBot, last),
-          toolCalls: [],
-          source: "local",
-        });
-      }
+      return NextResponse.json({ ...result, source: result.mode === "live" ? "ollama" : "local" });
     }
 
     const result = await runSpineChat(messages);

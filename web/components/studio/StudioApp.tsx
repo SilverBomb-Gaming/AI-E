@@ -4,12 +4,13 @@ import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
 
 import { THEME_STORAGE_KEY, resolveTheme } from "@/design-system/themes";
 import type { ChatResponse } from "@/lib/aie/spine/types";
+import type { StudioBot } from "@/lib/studio/bot-model";
 import { authorFor, isBotId, isWorkspaceId, kindLabelFor } from "@/lib/studio/catalog";
 import { localBotReply } from "@/lib/studio/replies";
 import { createInitialState, studioReducer } from "@/lib/studio/reducer";
 import { sheetForOverlayTarget } from "@/lib/studio/responsive";
 import { applySnapshotAction, syncLiveAction, type StudioSnapshotPayload } from "@/lib/studio/snapshot-client";
-import type { BotId, CaptureStatus, Job, PerformanceMode, TimelineBar } from "@/lib/studio/types";
+import type { BotId, Capture, CaptureStatus, ChatLine, Job, PerformanceMode, StudioAction, TimelineBar } from "@/lib/studio/types";
 
 import { AgentDock } from "./AgentDock";
 import { BottomPane } from "./BottomPane";
@@ -26,11 +27,44 @@ type QueuePayload = StudioSnapshotPayload & {
   performanceMode?: string;
 };
 
+type StudioPayload = {
+  roster?: StudioBot[];
+  threads?: Record<string, ChatLine[]>;
+  displayJobs?: Job[];
+  jobs?: Job[];
+  watchItems?: Capture[];
+  settings?: { constantProduction?: boolean; performanceMode?: "ai" | "game" };
+  pill?: string;
+  delegation?: { jobId?: string } | null;
+  reply?: string;
+  toolCalls?: ChatResponse["toolCalls"];
+};
+
+function serverPatch(data: StudioPayload, known: Set<string>, hydrateMode: boolean): StudioAction {
+  const incoming = data.watchItems ?? [];
+  const fresh = incoming.filter((item) => !known.has(item.id));
+  for (const item of incoming) known.add(item.id);
+  return {
+    type: "applyServer",
+    patch: {
+      roster: data.roster,
+      threads: data.threads,
+      jobs: data.displayJobs,
+      captures: incoming,
+      focusCaptureId: fresh.at(-1)?.id,
+      productionOn: data.settings?.constantProduction,
+      pill: data.pill,
+      hydrateMode,
+      performanceMode: hydrateMode ? data.settings?.performanceMode : undefined,
+    },
+  };
+}
+
 async function readJson(response: Response): Promise<QueuePayload> {
   return (await response.json()) as QueuePayload;
 }
 
-function applyQueue(dispatch: (action: Parameters<typeof studioReducer>[1]) => void, data: QueuePayload) {
+function applyQueue(dispatch: (action: StudioAction) => void, data: QueuePayload) {
   if (!Array.isArray(data.jobs) || !Array.isArray(data.timeline)) return;
   dispatch({
     type: "replaceJobs",
@@ -40,18 +74,34 @@ function applyQueue(dispatch: (action: Parameters<typeof studioReducer>[1]) => v
   });
 }
 
-async function deliver(botId: BotId, text: string, dispatch: (action: Parameters<typeof studioReducer>[1]) => void) {
+async function deliver(botId: BotId, text: string, messageId: string, dispatch: (action: StudioAction) => void, known: Set<string>) {
   try {
-    const response = await fetch("/api/chat", {
+    const response = await fetch(botId === "team" ? "/api/studio/team-chat" : "/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: [{ role: "user", content: text }],
-        studio: { botId },
-      }),
+      body: JSON.stringify(
+        botId === "team"
+          ? { text, messageId }
+          : { messages: [{ role: "user", content: text }], studio: { botId, messageId } },
+      ),
     });
     if (response.ok) {
-      const data = (await response.json()) as ChatResponse;
+      const data = (await response.json()) as StudioPayload;
+      if (data.threads || data.delegation || data.roster) {
+        dispatch(serverPatch(data, known, false));
+        if (!data.threads && data.reply) {
+          const tool = data.toolCalls?.[0];
+          const extra = tool ? `\n\n${tool.name} · ${tool.result.status} · executed: no` : "";
+          dispatch({
+            type: "appendLine",
+            botId,
+            role: "assistant",
+            author: authorFor(botId),
+            text: `${data.reply}${extra}`,
+          });
+        }
+        return;
+      }
       const tool = data.toolCalls?.[0];
       const extra = tool ? `\n\n${tool.name} · ${tool.result.status} · executed: no` : "";
       dispatch({
@@ -59,7 +109,7 @@ async function deliver(botId: BotId, text: string, dispatch: (action: Parameters
         botId,
         role: "assistant",
         author: authorFor(botId),
-        text: `${data.reply}${extra}`,
+        text: `${data.reply ?? ""}${extra}`,
       });
       return;
     }
@@ -76,7 +126,7 @@ async function deliver(botId: BotId, text: string, dispatch: (action: Parameters
 }
 
 async function postDecision(
-  dispatch: (action: Parameters<typeof studioReducer>[1]) => void,
+  dispatch: (action: StudioAction) => void,
   body: { id: string; decision: "approved" | "revise"; note?: string; code?: string; kindLabel?: string },
 ) {
   try {
@@ -92,7 +142,7 @@ async function postDecision(
   }
 }
 
-async function postJob(dispatch: (action: Parameters<typeof studioReducer>[1]) => void, kindLabel: string) {
+async function postJob(dispatch: (action: StudioAction) => void, kindLabel: string) {
   try {
     const response = await fetch("/api/studio/jobs", {
       method: "POST",
@@ -106,15 +156,22 @@ async function postJob(dispatch: (action: Parameters<typeof studioReducer>[1]) =
   }
 }
 
-async function postMode(dispatch: (action: Parameters<typeof studioReducer>[1]) => void, mode: PerformanceMode) {
+async function postMode(dispatch: (action: StudioAction) => void, mode: PerformanceMode) {
   try {
-    const response = await fetch("/api/studio/mode", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode }),
-    });
-    if (!response.ok) return;
-    applyQueue(dispatch, await readJson(response));
+    const [modeResponse] = await Promise.all([
+      fetch("/api/studio/mode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode }),
+      }),
+      fetch("/api/studio/production", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set", performanceMode: mode }),
+      }),
+    ]);
+    if (!modeResponse.ok) return;
+    applyQueue(dispatch, await readJson(modeResponse));
   } catch {
     // The mode switch already updated the local queue.
   }
@@ -123,6 +180,7 @@ async function postMode(dispatch: (action: Parameters<typeof studioReducer>[1]) 
 export function StudioApp() {
   const [state, dispatch] = useReducer(studioReducer, undefined, createInitialState);
   const seenDecisions = useRef<Map<string, CaptureStatus>>(new Map());
+  const knownCaptures = useRef(new Set(state.captures.map((capture) => capture.id)));
   const autoRefresh = useRef(state.autoRefresh);
   autoRefresh.current = state.autoRefresh;
 
@@ -191,6 +249,39 @@ export function StudioApp() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    let hydrate = true;
+    const known = knownCaptures.current;
+    async function tick() {
+      try {
+        const response = await fetch("/api/studio/production");
+        if (!response.ok) return;
+        const data = (await response.json()) as StudioPayload;
+        if (cancelled) return;
+        dispatch(serverPatch(data, known, hydrate));
+        hydrate = false;
+        const queued = data.displayJobs?.some((job) => job.status === "queued");
+        if (data.settings?.constantProduction && data.settings.performanceMode === "ai" && queued) {
+          const pumped = await fetch("/api/studio/production", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "pump" }),
+          });
+          if (pumped.ok && !cancelled) dispatch(serverPatch((await pumped.json()) as StudioPayload, known, false));
+        }
+      } catch {
+        // The demo catalog stays on screen.
+      }
+    }
+    void tick();
+    const timer = window.setInterval(() => void tick(), 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
     for (const capture of state.captures) {
       const previous = seenDecisions.current.get(capture.id);
       seenDecisions.current.set(capture.id, capture.status);
@@ -229,7 +320,7 @@ export function StudioApp() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (document.querySelector("[data-testid='settings-drawer']")) return;
+      if (document.querySelector("[data-testid='settings-drawer'], [data-testid='bot-builder'], [data-testid='workers-panel']")) return;
       if (state.controlMode === "guide" || state.controlMode === "takeover") {
         dispatch({ type: "takeBackControl" });
         return;
@@ -278,8 +369,9 @@ export function StudioApp() {
           const trimmed = text.trim();
           if (!trimmed) return;
           const botId = state.botId;
+          const messageId = `m-${state.seq + 1}`;
           dispatch({ type: "commitUserMessage", text: trimmed });
-          void deliver(botId, trimmed, dispatch);
+          void deliver(botId, trimmed, messageId, dispatch, knownCaptures.current);
         },
         queueLocalJob: (kindLabel: string) => {
           dispatch({ type: "enqueueKind", kindLabel });

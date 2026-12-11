@@ -10,10 +10,11 @@ export function backgroundActivityLabel(mode: PerformanceMode, jobs: Job[]): str
   return DEFAULT_BACKGROUND_LABEL;
 }
 
-export function formatJobStatus(status: JobStatus): "COMPLETED" | "RUNNING" | "PAUSED" | "QUEUED" {
+export function formatJobStatus(status: JobStatus): "COMPLETED" | "RUNNING" | "PAUSED" | "QUEUED" | "FAILED" {
   if (status === "completed") return "COMPLETED";
   if (status === "rendering") return "RUNNING";
   if (status === "paused") return "PAUSED";
+  if (status === "failed") return "FAILED";
   return "QUEUED";
 }
 

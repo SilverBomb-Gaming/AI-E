@@ -74,3 +74,18 @@ npx eslint . --max-warnings=0
 ```
 
 The suite covers GPU and Ollama parsing, missing-command fallback, settings validation, watch scanning, media path checks, persisted Approve / Revise, game-mode pause, and the bearer token.
+
+## Bot teams and Constant Production
+
+The bot roster is `studio-bots.json` in the same data directory. Built-in bots can be edited. Custom bots can be created, edited, and deleted from **+ New Bot** and **Manage Bot**.
+
+Team Chat and the single-concurrency production queue are stored in `studio-production.json`, separate from the review queue in `studio-state.json`.
+
+- `GET` / `POST /api/studio/bots` and `PUT` / `DELETE /api/studio/bots/[id]`
+- `GET` / `POST /api/studio/team-chat`
+- `GET /api/studio/workers` reports ffmpeg, Blender, Ollama, and the GPU
+- `POST /api/studio/production` toggles Constant Production, scans watch folders, and runs one queued job at a time
+
+Coordinator and Team Chat messages that ask to run, queue, or review a video, thumbnail, music cue, image, or 3D scene enqueue a real job and post a handoff. Workers call user-installed `ffmpeg`, `ffprobe`, and `blender` as child processes, write previews under `outputs/`, and do not modify source files. Missing tools are reported in Worker Status and the job dry-runs.
+
+Constant Production is **Auto-Run** or **Paused** in the job queue. Game Mode pauses new production jobs and the review queue, and keeps both queues. Completed worker outputs appear on the Watch List as pending review.

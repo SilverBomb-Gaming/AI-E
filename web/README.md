@@ -2,7 +2,7 @@
 
 Public-facing AI-E surface: Next.js, TypeScript, Tailwind.
 
-The homepage is the **public spine** (chat + `plan_bounded_request`). `/analyze` is the older Unity diagnosis form. `/studio` is the Pro Studio Workstation (Watch List, bot team, agent dock, local render queue) and uses the design tokens in `design-system/`. See `docs/design-system.md`. Local GPU, Ollama, watch folders, and remote access are in `docs/local-backend.md`.
+The homepage is the **public spine** (chat + `plan_bounded_request`). `/analyze` is the older Unity diagnosis form. `/studio` is the Pro Studio Workstation (Watch List, bot team, agent dock, local render queue) and uses the design tokens in `design-system/`. See `docs/design-system.md`. Local GPU, Ollama, watch folders, bot teams, and Constant Production are in `docs/local-backend.md`.
 
 ## Local run
 

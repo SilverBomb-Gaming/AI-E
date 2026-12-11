@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { authorFor } from "@/lib/studio/catalog";
+import { botPresence, displayAuthor, isPinnedBot } from "@/lib/studio/bot-model";
 import { formatElapsed } from "@/lib/studio/format";
-import { topBots } from "@/lib/studio/reducer";
 
 import { IconChat, IconClose, IconLogo, IconMinus, IconPanels, IconSettings, IconSquare } from "./icons";
 import { SettingsDrawer } from "./SettingsDrawer";
@@ -15,7 +14,7 @@ import { useStudio } from "./studio-context";
 export function TopBar() {
   const { state, dispatch } = useStudio();
   const elapsed = formatElapsed(state.elapsedSec);
-  const author = authorFor(state.botId);
+  const author = displayAuthor(state.botId, state.roster);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   function toggleFullscreen() {
@@ -58,13 +57,16 @@ export function TopBar() {
         <span className="aie-pill-time">{elapsed}</span>
       </button>
       <div className="aie-live-pills">
-        {topBots().map((bot) => (
-          <span key={bot.id} className="aie-live-pill">
-            <span className="aie-dot" data-presence={bot.presence} />
-            <span>{bot.label}</span>
-            <strong data-presence={bot.presence}>{bot.presenceLabel}</strong>
-          </span>
-        ))}
+        {state.roster.filter((bot) => isPinnedBot(bot.id)).map((bot) => {
+          const presence = botPresence(bot);
+          return (
+            <span key={bot.id} className="aie-live-pill">
+              <span className="aie-dot" data-presence={presence.presence} />
+              <span>{bot.name}</span>
+              <strong data-presence={presence.presence}>{presence.label}</strong>
+            </span>
+          );
+        })}
       </div>
       <div className="aie-top-spacer" />
       <div className="aie-top-tools">

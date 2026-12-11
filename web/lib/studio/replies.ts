@@ -23,8 +23,14 @@ export function localBotReply(botId: BotId, text: string): string {
   if (botId === "music") {
     return `Music Bot kept "${trimmed}" as a local cue note. Nothing is uploaded.`;
   }
+  if (botId === "image") {
+    return `Image Bot kept that note locally. Preview copies never replace the original still.`;
+  }
   if (botId === "babylon") {
     return `3D / BABYLON Bot recorded that note. Scene files stay untouched until a reviewed validation job says otherwise.`;
   }
-  return `GitHub Scout can only give a bounded read from here. Ask about the public spine, not a live push.`;
+  if (botId === "github") {
+    return `GitHub Scout can only give a bounded read from here. Ask about the public spine, not a live push.`;
+  }
+  return `${authorFor(botId)} saved that note on this machine. No source files were changed.`;
 }

@@ -1,4 +1,6 @@
-import type { BotId, BotPresence, Capture, ChatLine, Job, TimelineBar, WorkspaceId } from "./types";
+import type { BotPresence, Capture, ChatLine, Job, TimelineBar, WorkspaceId } from "./types";
+
+export type BuiltInBotId = "coordinator" | "video" | "music" | "image" | "babylon" | "github";
 
 export type WorkspaceDef = {
   id: WorkspaceId;
@@ -7,7 +9,7 @@ export type WorkspaceDef = {
 };
 
 export type BotDef = {
-  id: Exclude<BotId, "team">;
+  id: BuiltInBotId;
   label: string;
   presence: BotPresence;
   presenceLabel: string;
@@ -27,6 +29,7 @@ export const BOTS: readonly BotDef[] = [
   { id: "coordinator", label: "AI-E Coordinator", presence: "active", presenceLabel: "Active", topPill: true },
   { id: "video", label: "Video Bot", presence: "working", presenceLabel: "Alive", topPill: true },
   { id: "music", label: "Music Bot", presence: "idle", presenceLabel: "Idle", topPill: false },
+  { id: "image", label: "Image Bot", presence: "idle", presenceLabel: "Idle", topPill: false },
   { id: "babylon", label: "3D / BABYLON Bot", presence: "active", presenceLabel: "Active", topPill: false },
   { id: "github", label: "GitHub Scout", presence: "idle", presenceLabel: "Idle", topPill: false },
 ];
@@ -169,7 +172,7 @@ export const INITIAL_TIMELINE: TimelineBar[] = [
   { id: "t19", code: "WL-2024-05-18_0019", start: 78, dur: 11, status: "queued", lane: 3 },
 ];
 
-export const INITIAL_THREADS: Record<BotId, ChatLine[]> = {
+export const INITIAL_THREADS: Record<string, ChatLine[]> = {
   coordinator: [
     { id: "m-1", role: "user", author: "You", text: "Should we approve this capture?" },
     {
@@ -189,6 +192,14 @@ export const INITIAL_THREADS: Record<BotId, ChatLine[]> = {
   ],
   music: [
     { id: "m-4", role: "assistant", author: "Music Bot", text: "Idle. No stem is queued on this machine." },
+  ],
+  image: [
+    {
+      id: "m-8",
+      role: "assistant",
+      author: "Image Bot",
+      text: "Idle. Drop a still in the image inbox and I will copy a preview without touching the original.",
+    },
   ],
   babylon: [
     {
@@ -218,11 +229,13 @@ export function isWorkspaceId(value: string | null | undefined): value is Worksp
   return typeof value === "string" && WORKSPACE_IDS.has(value);
 }
 
-export function isBotId(value: string | null | undefined): value is BotId {
-  return typeof value === "string" && BOT_IDS.has(value);
+export function isBotId(value: string | null | undefined): value is string {
+  if (typeof value !== "string" || !value) return false;
+  if (value === "team" || BOT_IDS.has(value)) return true;
+  return /^[a-z0-9][a-z0-9-]{0,63}$/.test(value);
 }
 
-export function authorFor(botId: BotId): string {
+export function authorFor(botId: string): string {
   if (botId === "team") return "Team";
   return BOTS.find((bot) => bot.id === botId)?.label ?? "AI-E";
 }
