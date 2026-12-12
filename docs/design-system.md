@@ -57,7 +57,8 @@ Guide Me draws the amber (or theme accent) focus ring, click ripple, and badge, 
 
 Below `1024px` the same tokens and components stack into a scrolling page (`min-height: 100dvh`, `overflow-y: auto`, `overflow-x: hidden`). The workstation grid, `1180px` minimum width, and pane proportions are unchanged at `1024px` and above.
 
-- The sticky header keeps the logo, a condensed background status pill, the Theme switcher, and thumb-sized **Workspaces / Bot Team** and **Agent Chat** toggles. Those open slide-over drawers. Choosing a workspace or bot closes the drawer and keeps the same thread and workspace pairing as the desktop sidebar.
+- The sticky header keeps the logo, a full-width background status pill, the Demo/Local badge, settings, and the Theme switcher, plus thumb-sized **Workspaces / Bot Team** and **Agent Chat** toggles. The pill sits on its own row so the Theme control is not clipped at 375px or 390px. The toggles open slide-over drawers. Choosing a workspace or bot closes the drawer and keeps the same thread and workspace pairing as the desktop sidebar.
+- Menus and popovers (Watch List more actions, type filter, help, playback details, and Theme) are positioned against the viewport on narrow screens, so they stay at least 12px inside the left and right edges. Outside tap and Escape dismiss them. Settings, Workspaces, and Agent Chat stay full-height drawers within the screen.
 - The center column is the active workspace, then Job Queue, then Render Timeline. Approve and Revise share the row. The timeline pans horizontally inside its own scroller.
 - Guide Me / Take Over clamps the focus ring, ripple, badge, and Take Back Control control inside the viewport and scrolls the target into view. A composer step opens the chat drawer so the highlight stays on screen.
 
