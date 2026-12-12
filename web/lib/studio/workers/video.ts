@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { assertInputInside, safeOutputPath } from "../paths";
+import { delegateLocalTool } from "../tools/delegate";
 import { dryResult, writeJsonOutput } from "./files";
 import { probeVersion, resolveBinary, runCommand, statSignature } from "./runtime";
 import type { StudioWorkerAdapter, WorkerContext, WorkerJob, WorkerResult } from "./types";
@@ -35,6 +36,10 @@ export const videoWorker: StudioWorkerAdapter = {
 };
 
 async function runVideo(job: WorkerJob, context: WorkerContext): Promise<WorkerResult> {
+  if (job.toolRequest) {
+    const delegated = await delegateLocalTool(job, context);
+    if (delegated) return delegated;
+  }
   const logs: string[] = [];
   const bin = await ffmpegBin(context);
   const probe = await ffprobeBin(context);

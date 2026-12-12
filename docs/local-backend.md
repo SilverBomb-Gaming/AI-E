@@ -83,9 +83,16 @@ Team Chat and the single-concurrency production queue are stored in `studio-prod
 
 - `GET` / `POST /api/studio/bots` and `PUT` / `DELETE /api/studio/bots/[id]`
 - `GET` / `POST /api/studio/team-chat`
-- `GET /api/studio/workers` reports ffmpeg, Blender, Ollama, and the GPU
+- `GET /api/studio/workers` reports ffmpeg, Blender, Ollama, the GPU, and optional local tools
+- `GET` / `POST /api/studio/tools` reads tool health, saves `studio-tools.json`, and invokes one detected tool
 - `POST /api/studio/production` toggles Constant Production, scans watch folders, and runs one queued job at a time
 
 Coordinator and Team Chat messages that ask to run, queue, or review a video, thumbnail, music cue, image, or 3D scene enqueue a real job and post a handoff. Workers call user-installed `ffmpeg`, `ffprobe`, and `blender` as child processes, write previews under `outputs/`, and do not modify source files. Missing tools are reported in Worker Status and the job dry-runs.
 
 Constant Production is **Auto-Run** or **Paused** in the job queue. Game Mode pauses new production jobs and the review queue, and keeps both queues. Completed worker outputs appear on the Watch List as pending review.
+
+## Optional local tools
+
+Workers can also call tools you install yourself: headless Blender skills, a Blender scene audit, procedural sound effects, explainer-video templates, Sculta props, and a sloptrim copy check. Open **Workers** and expand **Optional tools**. A tool that is not installed stays off with a short reason. Paths are environment variables or `studio-tools.json`. Nothing in that list assumes a drive letter or a GPU model.
+
+Cycles renders stay on CPU unless you ask for GPU and the existing GPU guard URL reports ready. The guard is not bypassed and its limits are not raised. Sculta is GPL-3.0-or-later and is only started as an external process. Setup for each tool, including example Windows folders, is in [local-tools.md](local-tools.md). Licenses are in [THIRD-PARTY-TOOLS.md](THIRD-PARTY-TOOLS.md).

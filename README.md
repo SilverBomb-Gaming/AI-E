@@ -35,6 +35,8 @@ The Unity issue-analysis form still lives at `/analyze`. It is a separate first-
 
 Open [http://127.0.0.1:3000/studio](http://127.0.0.1:3000/studio) after `npm run dev` in `web/`. Tokens, themes, and how to add a workspace or bot are documented in [docs/design-system.md](docs/design-system.md).
 
+Optional local tools (headless Blender skills, procedural sound effects, explainer templates, Sculta props, and a copy-quality check) are detected from config and `PATH`. They are not bundled. Setup and the example Windows folders are in [docs/local-tools.md](docs/local-tools.md). Licenses are in [docs/THIRD-PARTY-TOOLS.md](docs/THIRD-PARTY-TOOLS.md).
+
 ## Run locally
 
 Requires Node.js 20+.

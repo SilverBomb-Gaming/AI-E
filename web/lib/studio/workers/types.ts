@@ -1,4 +1,5 @@
 import type { BotModule } from "../bot-model";
+import type { ToolActionRequest } from "../tools/types";
 
 export type ToolPaths = {
   ffmpegPath?: string;
@@ -18,6 +19,7 @@ export type WorkerJob = {
   title: string;
   inputPath?: string;
   watchFolderPath?: string;
+  toolRequest?: ToolActionRequest;
 };
 
 export type WorkerOutput = {
@@ -40,6 +42,11 @@ export type WorkerResult = {
 export type WorkerContext = ToolPaths & {
   dataDir: string;
   demo: boolean;
+  gpuGuardUrl?: string;
+  /** When set, replaces process.env for optional-tool detection. */
+  env?: Record<string, string | undefined>;
+  /** When set, replaces the account home for optional-tool auto-detect. */
+  home?: string;
   log: (line: string) => void;
 };
 

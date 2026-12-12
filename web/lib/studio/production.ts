@@ -8,6 +8,7 @@ import { isStudioDemo } from "./data-dir";
 import { isInsideDir, resolveWatchFolder } from "./paths";
 import { createId, nextJobCode, readStudioState, updateStudioState, type PersistedStudio } from "./studio-state";
 import type { Capture } from "./types";
+import { probeGpuGuard } from "./gpu-guard";
 import { workerFor, type StudioWorkerAdapter, type WorkerResult } from "./workers";
 
 const EXTENSIONS: Record<string, string[]> = {
@@ -220,16 +221,7 @@ export async function scanWatchFolders(dataDir: string): Promise<ProductionJob[]
 }
 
 async function readGpuGuard(url: string): Promise<"ready" | "busy" | "unknown"> {
-  const trimmed = url.trim();
-  if (!trimmed) return "ready";
-  try {
-    const response = await fetch(trimmed, { signal: AbortSignal.timeout(2000) });
-    const text = await response.text();
-    if (/"busy"\s*:\s*true/i.test(text) || /"status"\s*:\s*"busy"/i.test(text)) return "busy";
-    return "ready";
-  } catch {
-    return "unknown";
-  }
+  return probeGpuGuard(url);
 }
 
 function watchCapture(job: ProductionJob, result: WorkerResult): Capture {
@@ -331,6 +323,7 @@ async function runOne(dataDir: string, jobId: string, settings: StudioSettings, 
         ffmpegPath: settings.ffmpegPath,
         ffprobePath: settings.ffprobePath,
         blenderPath: settings.blenderPath,
+        gpuGuardUrl: settings.gpuGuardUrl,
         log: (line) => logs.push(line),
       },
     );
