@@ -14,4 +14,13 @@ AI-E does not vendor these programs, their weights, or their source. Each one st
 
 GPL-3.0-or-later software is not linked, imported, or committed into this repository. Install Sculta outside the repo and point `AIE_SCULTA_PREFIX` at that prefix.
 
+Stand-in previews also start two programs that are not vendored:
+
+| Tool | Upstream | License | How AI-E uses it |
+| --- | --- | --- | --- |
+| Blender | blender.org | GPL-2.0-or-later | External process only. `blender -b --factory-startup -P scene.py`. AI-E does not bundle Blender. |
+| Ollama | ollama.com | model licenses vary | Local HTTP API on the owner's machine. AI-E does not download or redistribute weights. |
+
+Tencent CodeV is not a dependency. The stand-in generator does not include CodeV source.
+
 Setup for each tool is in [local-tools.md](local-tools.md).

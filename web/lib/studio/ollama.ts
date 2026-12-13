@@ -2,7 +2,7 @@ import type { StudioSettings } from "./bot-model";
 
 type ChatTurn = { role: "user" | "assistant"; content: string };
 
-export function ollamaBaseUrl(settings: StudioSettings, env: NodeJS.ProcessEnv = process.env): string {
+export function ollamaBaseUrl(settings: Pick<StudioSettings, "ollamaBaseUrl">, env: Record<string, string | undefined> = process.env): string {
   const configured = settings.ollamaBaseUrl.trim();
   if (configured) return configured.replace(/\/$/, "");
   const fromEnv = env.OLLAMA_BASE_URL?.trim();

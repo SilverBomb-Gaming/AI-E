@@ -126,6 +126,8 @@ test("mobile CSS unlocks page scroll without rewriting the workstation shell", (
   assert.match(mobile, /overflow-x:\s*hidden/);
   assert.match(mobile, /grid-template-columns:\s*1fr\s*1fr/);
   assert.match(mobile, /min-height:\s*44px/);
+  assert.match(desktop, /\.aie-standin\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
+  assert.match(mobile, /\.aie-workspace-body\s*\{[^}]*flex-direction:\s*column/);
   assert.match(mobile, /overflow-x:\s*auto/);
   assert.doesNotMatch(mobile, /min-width:\s*1180px/);
 });
