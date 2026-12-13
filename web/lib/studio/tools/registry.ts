@@ -229,7 +229,7 @@ function reportOne(entry: ToolCatalogEntry, located: LocatedTools): LocalToolRep
         detectedPath: found.root,
         detail: runnable
           ? `Detected ${found.skillCount} skill file${found.skillCount === 1 ? "" : "s"}. ${entry.invocation}. Cycles stays on CPU unless the GPU guard admits GPU.`
-          : "Skill files were found, but blender is not on PATH. Set the blender path in Workers. find_blender.sh is not used.",
+          : "Skill files were found, but blender was not found. Set the blender path in Workers, or set AIE_BLENDER_PATH, or install blender on PATH. find_blender.sh is not used.",
       };
     }
     case "blender-agent-skills": {

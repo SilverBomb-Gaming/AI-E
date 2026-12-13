@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import { isInsideDir, safeOutputPath } from "./paths";
+import { resolveBinary } from "./workers/runtime";
 import { imageWorker } from "./workers/image";
 import { musicWorker } from "./workers/music";
 import { threeDWorker } from "./workers/threed";
@@ -159,4 +160,83 @@ test("uses a detected ffmpeg binary for a bounded preview and leaves the source 
   assert.ok(result.outputs.some((output) => output.kind === "preview"));
   const preview = result.outputs.find((output) => output.kind === "preview");
   assert.equal(await readFile(preview!.path, "utf8"), "preview");
+});
+
+function versionScript(line: string): string {
+  return `#!/usr/bin/env node
+const args = process.argv.slice(2);
+if (args[0] === "-version" || args[0] === "--version") {
+  console.log(${JSON.stringify(line)});
+  process.exit(0);
+}
+process.exit(0);
+`;
+}
+
+test("settings, then env var, then PATH, and a bad explicit path does not fall through", async (t) => {
+  const dir = await tempDir(t);
+  const settingsFfmpeg = path.join(dir, "from-settings");
+  const envFfmpeg = path.join(dir, "from-env");
+  const envBlender = path.join(dir, "from-env-blender");
+  const siblingProbe = path.join(dir, "ffprobe");
+  await writeFile(settingsFfmpeg, "settings");
+  await writeFile(envFfmpeg, "env");
+  await writeFile(envBlender, "blender");
+  await writeFile(siblingProbe, "probe");
+  const missed = path.join(dir, "missing");
+  let finds = 0;
+  const find = async (name: string) => {
+    finds += 1;
+    return path.join(dir, `path-${name}`);
+  };
+
+  assert.equal(await resolveBinary("ffmpeg", settingsFfmpeg, { AIE_FFMPEG_PATH: envFfmpeg }, find), settingsFfmpeg);
+  assert.equal(finds, 0);
+  assert.equal(await resolveBinary("ffmpeg", missed, { AIE_FFMPEG_PATH: envFfmpeg }, find), null);
+  assert.equal(finds, 0);
+  assert.equal(await resolveBinary("ffmpeg", "  ", { AIE_FFMPEG_PATH: envFfmpeg }, find), envFfmpeg);
+  assert.equal(await resolveBinary("ffmpeg", "", { AIE_FFMPEG_PATH: missed }, find), null);
+  assert.equal(finds, 0);
+  assert.equal(await resolveBinary("blender", "", { AIE_BLENDER_PATH: envBlender }, find), envBlender);
+  assert.equal(await resolveBinary("ffprobe", "", { AIE_FFMPEG_PATH: envFfmpeg }, find), siblingProbe);
+  assert.equal(finds, 0);
+  assert.equal(await resolveBinary("ffmpeg", "", {}, find), path.join(dir, "path-ffmpeg"));
+  assert.equal(finds, 1);
+});
+
+test("video, music, and 3D workers report ready from env paths when those binaries are not on PATH", async (t) => {
+  const dir = await tempDir(t);
+  const binDir = path.join(dir, "bin");
+  await mkdir(binDir, { recursive: true });
+  const ffmpeg = path.join(binDir, "ffmpeg");
+  const blender = path.join(binDir, "blender");
+  await writeFile(ffmpeg, versionScript("ffmpeg version from-env"));
+  await writeFile(blender, versionScript("Blender from-env"));
+  await chmod(ffmpeg, 0o755);
+  await chmod(blender, 0o755);
+  const env = { AIE_FFMPEG_PATH: ffmpeg, AIE_BLENDER_PATH: blender };
+
+  const video = await videoWorker.checkAvailability(context(dir, { env }));
+  assert.equal(video.available, true);
+  assert.match(video.detail, /from-env/);
+  const music = await musicWorker.checkAvailability(context(dir, { env }));
+  assert.equal(music.available, true);
+  assert.match(music.detail, /from-env/);
+  const three = await threeDWorker.checkAvailability(context(dir, { env }));
+  assert.equal(three.available, true);
+  assert.match(three.detail, /from-env/);
+
+  const settingsFfmpeg = path.join(binDir, "ffmpeg-settings");
+  await writeFile(settingsFfmpeg, versionScript("ffmpeg version from-settings"));
+  await chmod(settingsFfmpeg, 0o755);
+  const preferred = await videoWorker.checkAvailability(context(dir, { env, ffmpegPath: settingsFfmpeg }));
+  assert.equal(preferred.available, true);
+  assert.match(preferred.detail, /from-settings/);
+
+  const blocked = await videoWorker.checkAvailability(context(dir, { env, ffmpegPath: path.join(dir, "missing-settings") }));
+  assert.equal(blocked.available, false);
+  const badEnv = await musicWorker.checkAvailability(context(dir, { env: { AIE_FFMPEG_PATH: path.join(dir, "missing-env") } }));
+  assert.equal(badEnv.available, false);
+  const badBlender = await threeDWorker.checkAvailability(context(dir, { env: { AIE_BLENDER_PATH: path.join(dir, "missing-blender") } }));
+  assert.equal(badBlender.available, false);
 });

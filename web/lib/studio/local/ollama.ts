@@ -12,7 +12,9 @@ export type OllamaReport = {
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
-const TAG_TIMEOUT_MS = 1500;
+/** A cold `/api/tags` on a running Ollama often takes longer than 2s, or resets the first socket. */
+export const OLLAMA_TAG_TIMEOUT_MS = 8000;
+const TAG_TIMEOUT_MS = OLLAMA_TAG_TIMEOUT_MS;
 const CHAT_TIMEOUT_MS = 12000;
 
 export function parseOllamaTags(payload: unknown): string[] {
@@ -74,6 +76,45 @@ async function readJson(response: Response): Promise<unknown | null> {
   }
 }
 
+function coldSocketError(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && "name" in error && (error as { name: unknown }).name === "TypeError");
+}
+
+function unreachableOllama(settings: Pick<StudioSettings, "ollamaBaseUrl" | "selectedModel">, baseUrl: string, error: string): OllamaReport {
+  return {
+    reachable: false,
+    baseUrl,
+    models: [],
+    selectedModel: settings.selectedModel,
+    effectiveModel: effectiveOllamaModel(settings.selectedModel, []),
+    error,
+  };
+}
+
+async function requestOllamaTags(
+  settings: Pick<StudioSettings, "ollamaBaseUrl" | "selectedModel">,
+  baseUrl: string,
+  fetchImpl: FetchLike,
+): Promise<OllamaReport | "retry"> {
+  try {
+    const response = await fetchWithTimeout(`${baseUrl}/api/tags`, { method: "GET", cache: "no-store" }, TAG_TIMEOUT_MS, fetchImpl);
+    if (!response.ok) {
+      return unreachableOllama(settings, baseUrl, `Ollama responded with status ${response.status}.`);
+    }
+    const models = parseOllamaTags(await readJson(response));
+    return {
+      reachable: true,
+      baseUrl,
+      models,
+      selectedModel: settings.selectedModel,
+      effectiveModel: effectiveOllamaModel(settings.selectedModel, models),
+    };
+  } catch (error) {
+    if (coldSocketError(error)) return "retry";
+    return unreachableOllama(settings, baseUrl, "Ollama did not respond before the timeout.");
+  }
+}
+
 export async function probeOllama(settings: Pick<StudioSettings, "ollamaBaseUrl" | "selectedModel">, fetchImpl: FetchLike = fetch): Promise<OllamaReport> {
   const baseUrl = normalizeHttpBase(settings.ollamaBaseUrl);
   if (!baseUrl) {
@@ -86,36 +127,11 @@ export async function probeOllama(settings: Pick<StudioSettings, "ollamaBaseUrl"
       error: "Ollama base URL is not an http(s) URL.",
     };
   }
-  try {
-    const response = await fetchWithTimeout(`${baseUrl}/api/tags`, { method: "GET", cache: "no-store" }, TAG_TIMEOUT_MS, fetchImpl);
-    if (!response.ok) {
-      return {
-        reachable: false,
-        baseUrl,
-        models: [],
-        selectedModel: settings.selectedModel,
-        effectiveModel: null,
-        error: `Ollama responded with status ${response.status}.`,
-      };
-    }
-    const models = parseOllamaTags(await readJson(response));
-    return {
-      reachable: true,
-      baseUrl,
-      models,
-      selectedModel: settings.selectedModel,
-      effectiveModel: effectiveOllamaModel(settings.selectedModel, models),
-    };
-  } catch {
-    return {
-      reachable: false,
-      baseUrl,
-      models: [],
-      selectedModel: settings.selectedModel,
-      effectiveModel: effectiveOllamaModel(settings.selectedModel, []),
-      error: "Ollama did not respond before the timeout.",
-    };
-  }
+  const first = await requestOllamaTags(settings, baseUrl, fetchImpl);
+  if (first !== "retry") return first;
+  const second = await requestOllamaTags(settings, baseUrl, fetchImpl);
+  if (second !== "retry") return second;
+  return unreachableOllama(settings, baseUrl, "Ollama did not respond before the timeout.");
 }
 
 export function gpuGuardProbeUrl(raw: string): string | null {

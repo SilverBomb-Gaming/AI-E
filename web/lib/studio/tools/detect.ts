@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { findOnPath } from "../workers/runtime";
+import { findOnPath, resolveBinary } from "../workers/runtime";
 import type { EnvMap, ToolConfig } from "./types";
 
 const SKIP_DIRS = new Set(["gallery", "node_modules", ".git", "__pycache__", ".venv", "dist", ".next", "out"]);
@@ -137,8 +137,8 @@ export async function locateTools(options: LocateOptions): Promise<LocatedTools>
   const roots = toolSearchRoots(env, home);
   const config = options.config;
 
-  const blender = await resolveOverride(options.blenderPath || env.AIE_BLENDER_PATH, ["blender"], find);
-  const ffmpeg = await resolveOverride(options.ffmpegPath || env.AIE_FFMPEG_PATH, ["ffmpeg"], find);
+  const blender = await resolveBinary("blender", options.blenderPath, env, find);
+  const ffmpeg = await resolveBinary("ffmpeg", options.ffmpegPath, env, find);
   const node = await resolveOverride(config.node, ["node"], find);
   const python = await resolveOverride(config.python, process.platform === "win32" ? ["python", "python3"] : ["python3", "python"], find);
 

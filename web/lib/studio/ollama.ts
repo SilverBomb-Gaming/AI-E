@@ -10,21 +10,51 @@ export function ollamaBaseUrl(settings: StudioSettings, env: NodeJS.ProcessEnv =
   return "http://127.0.0.1:11434";
 }
 
-export async function probeOllama(baseUrl: string, fetchImpl: typeof fetch = fetch): Promise<{ available: boolean; detail: string; models: string[] }> {
+/** A cold `/api/tags` on a running Ollama often takes longer than 2s, or resets the first socket. */
+export const OLLAMA_PROBE_TIMEOUT_MS = 8000;
+
+function ollamaUnavailable(): { available: boolean; detail: string; models: string[] } {
+  return {
+    available: false,
+    detail: "Ollama not detected. Start Ollama locally to use per-bot models.",
+    models: [],
+  };
+}
+
+function coldSocketError(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && "name" in error && (error as { name: unknown }).name === "TypeError");
+}
+
+async function readOllamaTags(
+  baseUrl: string,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): Promise<{ available: boolean; detail: string; models: string[] }> {
+  const response = await fetchImpl(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(timeoutMs) });
+  if (!response.ok) return ollamaUnavailable();
+  const data = (await response.json()) as { models?: { name?: string }[] };
+  const models = (data.models ?? []).map((model) => model.name).filter((name): name is string => Boolean(name));
+  return {
+    available: true,
+    detail: models[0] ? `Ollama · ${models[0]}` : "Ollama is running.",
+    models,
+  };
+}
+
+export async function probeOllama(
+  baseUrl: string,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = OLLAMA_PROBE_TIMEOUT_MS,
+): Promise<{ available: boolean; detail: string; models: string[] }> {
   try {
-    const response = await fetchImpl(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(2000) });
-    if (!response.ok) {
-      return { available: false, detail: "Ollama not detected. Start Ollama locally to use per-bot models.", models: [] };
+    return await readOllamaTags(baseUrl, fetchImpl, timeoutMs);
+  } catch (error) {
+    if (!coldSocketError(error)) return ollamaUnavailable();
+    try {
+      return await readOllamaTags(baseUrl, fetchImpl, timeoutMs);
+    } catch {
+      return ollamaUnavailable();
     }
-    const data = (await response.json()) as { models?: { name?: string }[] };
-    const models = (data.models ?? []).map((model) => model.name).filter((name): name is string => Boolean(name));
-    return {
-      available: true,
-      detail: models[0] ? `Ollama · ${models[0]}` : "Ollama is running.",
-      models,
-    };
-  } catch {
-    return { available: false, detail: "Ollama not detected. Start Ollama locally to use per-bot models.", models: [] };
   }
 }
 

@@ -486,3 +486,67 @@ test("tools route saves config and refuses an unknown tool", async (t) => {
     assert.match(missingBody.summary, /not installed|not found/);
   });
 });
+
+test("blender and ffmpeg follow Workers settings, then env vars, then PATH", async (t) => {
+  const dir = await tempDir(t, "aie-bin-env-");
+  const settingsBlender = path.join(dir, "settings-blender");
+  const envBlender = path.join(dir, "env-blender");
+  const envFfmpeg = path.join(dir, "env-ffmpeg");
+  await writeFile(settingsBlender, "s");
+  await writeFile(envBlender, "e");
+  await writeFile(envFfmpeg, "f");
+  const asked: string[] = [];
+  const find = async (name: string) => {
+    asked.push(name);
+    return path.join(dir, "from-path");
+  };
+  const preferred = await locateTools({
+    home: dir,
+    env: { AIE_BLENDER_PATH: envBlender, AIE_FFMPEG_PATH: envFfmpeg },
+    config: EMPTY_TOOL_CONFIG,
+    blenderPath: settingsBlender,
+    findOnPath: find,
+  });
+  assert.equal(preferred.blender, settingsBlender);
+  assert.equal(preferred.ffmpeg, envFfmpeg);
+  assert.equal(asked.includes("blender") || asked.includes("ffmpeg"), false);
+
+  const fromEnv = await locateTools({
+    home: dir,
+    env: { AIE_BLENDER_PATH: envBlender },
+    config: EMPTY_TOOL_CONFIG,
+    findOnPath: find,
+  });
+  assert.equal(fromEnv.blender, envBlender);
+
+  asked.length = 0;
+  const missingEnv = await locateTools({
+    home: dir,
+    env: { AIE_BLENDER_PATH: path.join(dir, "missing-blender") },
+    config: EMPTY_TOOL_CONFIG,
+    findOnPath: find,
+  });
+  assert.equal(missingEnv.blender, null);
+  assert.equal(asked.includes("blender"), false);
+});
+
+test("blender-agent-skills detects a repository clone without requiring installed-skills", async (t) => {
+  const home = await tempDir(t, "aie-agent-skills-");
+  const root = path.join(home, "tools-root");
+  await writeTree(root, {
+    "repos/blender-agent-skills/skills/3d-modeling/SKILL.md": "# model\n",
+    "repos/blender-agent-skills/skills/3d-art-director/SKILL.md": "# director\n",
+    "repos/blender-agent-skills/shared/blender-scripts/scene_audit.py": "import bpy\n",
+    "repos/blender-agent-skills/gallery/art/SKILL.md": "# hidden\n",
+    "repos/blender-agent-skills/gallery/scene_audit.py": "print('gallery')\n",
+  });
+  const found = await locateTools({
+    home,
+    env: { AIE_TOOLS_ROOT: root },
+    config: EMPTY_TOOL_CONFIG,
+    findOnPath: noopFind,
+  });
+  assert.equal(found.blenderAgentSkills?.root, path.join(root, "repos", "blender-agent-skills"));
+  assert.equal(found.blenderAgentSkills?.skillCount, 2);
+  assert.equal(found.blenderAgentSkills?.sceneAudit, path.join(root, "repos", "blender-agent-skills", "shared", "blender-scripts", "scene_audit.py"));
+});

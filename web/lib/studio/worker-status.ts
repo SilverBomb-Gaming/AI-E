@@ -20,15 +20,18 @@ export async function collectWorkerStatus(dataDir: string) {
     blenderPath: state.settings.blenderPath,
     log: () => undefined,
   };
-  const adapters = await Promise.all(
-    builtinWorkers().map(async (adapter) => {
-      const availability = await adapter.checkAvailability(context);
-      return { id: adapter.id, module: adapter.module, label: adapter.label, ...availability };
-    }),
-  );
-  const ollama = demo
-    ? { available: false, detail: "Demo mode uses deterministic bot replies.", models: [] as string[] }
-    : await probeOllama(ollamaBaseUrl(state.settings));
+  const ollamaPromise = demo
+    ? Promise.resolve({ available: false, detail: "Demo mode uses deterministic bot replies.", models: [] as string[] })
+    : probeOllama(ollamaBaseUrl(state.settings));
+  const [adapters, ollama] = await Promise.all([
+    Promise.all(
+      builtinWorkers().map(async (adapter) => {
+        const availability = await adapter.checkAvailability(context);
+        return { id: adapter.id, module: adapter.module, label: adapter.label, ...availability };
+      }),
+    ),
+    ollamaPromise,
+  ]);
   let localTools: LocalToolReport[] = [];
   try {
     const toolConfig = await loadToolConfig(dataDir);

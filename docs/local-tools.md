@@ -14,6 +14,22 @@ Copy [web/studio-tools.example.json](../web/studio-tools.example.json) to the st
 
 Python tools and Blender skill scripts are started with `PYTHONUTF8=1` so Windows can read the scripts as UTF-8. AI-E sets that on the child process.
 
+## Blender, ffmpeg, and ffprobe
+
+Video, music, and 3D workers start `ffmpeg`, `ffprobe`, and `blender` as separate processes. AI-E does not bundle those programs. The tools panel uses the same order for `ffmpeg` and `blender`.
+
+1. A non-empty path in Workers settings (`ffmpeg path`, `ffprobe path`, `blender path`). `ffprobe` has no field in the panel; it is still read from saved settings when present.
+2. `AIE_FFMPEG_PATH`, `AIE_FFPROBE_PATH`, or `AIE_BLENDER_PATH` when that setting is blank.
+3. `PATH` (`where` on Windows, `which` elsewhere).
+
+A non-empty setting or environment variable is used on its own. When that path is not a file, detection stops there. Clear the value to use the next source. When both the ffprobe setting and `AIE_FFPROBE_PATH` are blank, `ffprobe` is also taken from the same directory as the ffmpeg that was resolved, under the names `ffprobe` and `ffprobe.exe`.
+
+```bash
+AIE_BLENDER_PATH=/path/to/blender
+AIE_FFMPEG_PATH=/path/to/ffmpeg
+AIE_FFPROBE_PATH=/path/to/ffprobe
+```
+
 GPU renders go through the existing GPU guard. The guard's limits are unchanged. Cycles is pinned to CPU unless **Cycles device** is GPU, a GPU guard URL is set, and that guard reports ready. A busy or unread guard keeps Cycles on CPU and does not start a GPU render.
 
 ## blender-skills-headless
@@ -24,7 +40,7 @@ MIT. Headless Blender skills: the agent writes a bpy scene script, and AI-E runs
 blender -b -P scene.py
 ```
 
-AI-E discovers `blender` and `ffmpeg` itself. It does not run `find_blender.sh` or `stitch.sh` (those files are bash-only). Frame sequences are stitched with `ffmpeg` directly.
+AI-E finds `blender` and `ffmpeg` with the order in [Blender, ffmpeg, and ffprobe](#blender-ffmpeg-and-ffprobe). It does not run `find_blender.sh` or `stitch.sh` (those files are bash-only). Frame sequences are stitched with `ffmpeg` directly.
 
 Example folder: `E:\AI-E-Tools\repos\blender-skills-headless`
 
@@ -38,21 +54,37 @@ The scene template in the skill pack selects GPU Cycles. AI-E wraps the script a
 
 ## blender-agent-skills
 
-MIT. Eight `SKILL.md` prompt skills plus helpers such as `scene_audit.py`. The 3D worker can audit a `.blend` when the helper is found outside `gallery/`. Artwork under `gallery/` is ignored and is not copied into AI-E.
+MIT. Prompt skills (`SKILL.md`) and a `scene_audit.py` helper. The upstream pack has eight skills under `skills/` and the helper at `shared/blender-scripts/scene_audit.py`. Its installer can also copy those skills into `~/.agents/skills` or `~/.claude/skills`, and puts `scene_audit.py` in `3d-art-director/resources/`. AI-E counts every `SKILL.md` it finds. A directory named `installed-skills` is checked only after the repository directory.
 
-Example folder: `E:\AI-E-Tools\repos\blender-agent-skills\installed-skills`
+A configured directory is used when it exists:
+
+1. `AIE_BLENDER_AGENT_SKILLS`, when set. A non-empty value overrides `blenderAgentSkills` in `studio-tools.json`.
+2. `blenderAgentSkills` from `studio-tools.json`, when the environment variable is unset.
+
+When neither path is a directory, auto-detect uses the first directory that exists. For each of `$AIE_TOOLS_ROOT`, `~/AI-E-Tools`, and `~/tools`, in that order, it checks:
+
+- `<root>/repos/blender-agent-skills`
+- `<root>/blender-agent-skills`
+- `<root>/repos/blender-agent-skills/installed-skills`
+- `<root>/blender-agent-skills/installed-skills`
+
+A clone at `<root>/repos/blender-agent-skills` is chosen before `installed-skills`. The walk then looks inside that directory, so skills in `skills/` or in a child `installed-skills/` folder are still counted. Auto-detect searches those tool roots. Point `AIE_BLENDER_AGENT_SKILLS` at `~/.agents/skills` or `~/.claude/skills` when the skills live only in the installer destination.
+
+The walk skips symlinks and directories named `gallery`, `node_modules`, `.git`, `__pycache__`, `.venv`, `dist`, `.next`, or `out`. It does not list a directory more than six levels below the chosen root, and it stops after 800 files. The tool is reported when at least one `SKILL.md` remains. `scene_audit.py` is the first file of that name outside the skipped directories. Artwork under `gallery/` is skipped and is not copied into AI-E.
 
 ```bash
-AIE_BLENDER_AGENT_SKILLS=/path/to/blender-agent-skills/installed-skills
+AIE_BLENDER_AGENT_SKILLS=/path/to/blender-agent-skills
 ```
 
-Invocation:
+Example, not a default: `$AIE_TOOLS_ROOT/repos/blender-agent-skills`.
+
+The 3D worker starts Blender as an external process. The command AI-E runs is a wrapper around the discovered helper:
 
 ```bash
-blender -b --factory-startup scene.blend -P scene_audit.py
+blender -b --factory-startup scene.blend -P scene-audit.py
 ```
 
-AI-E still wraps that helper so Cycles stays on CPU. The Workers panel action is **Audit scene**.
+The wrapper reads `scene_audit.py` as UTF-8, pins Cycles to CPU, and the child process gets `PYTHONUTF8=1`. The Workers panel action is **Audit scene**.
 
 ## sfx-skill
 
