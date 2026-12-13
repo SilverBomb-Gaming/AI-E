@@ -1035,6 +1035,32 @@ html:has(.aie-font-scope) body {
   margin-top: 6px;
 }
 
+.aie-standin {
+  grid-column: 1 / -1;
+}
+
+.aie-standin video,
+.aie-standin pre {
+  max-width: 100%;
+}
+
+.aie-standin video {
+  width: 100%;
+  max-height: 360px;
+  margin-top: 12px;
+  background: #000;
+  border-radius: 8px;
+}
+
+.aie-standin pre {
+  overflow: auto;
+  max-height: 240px;
+  margin-top: 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+}
+
 .aie-muted {
   color: var(--aie-text-muted);
   font-size: 12.5px;

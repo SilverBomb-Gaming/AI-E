@@ -175,6 +175,16 @@ If you want the Studio bot team to line up with that spec, the mapping is docume
 
 `factory.yaml` would name the team. AI-E keeps using `studio-bots.json` and does not read or write a factory definition.
 
+## Stand-in preview
+
+Video Autopilot can build a rough blocking mp4 from a text prompt. Ollama writes a JSON shot plan, then a script that only calls AI-E's stand-in helpers. Blender runs as an external process:
+
+```bash
+blender -b --factory-startup -P scene.py
+```
+
+Blender's path is the same order as the workers: Workers setting, then `AIE_BLENDER_PATH`, then `PATH`. The model is `AIE_STANDIN_MODEL`, or the Studio Ollama model when that variable is unset. A missing Ollama or Blender is reported and the rest of Studio keeps working. Cycles stays on CPU unless the GPU guard admits it. Details, the helper list, and the API are in [stand-in-video.md](stand-in-video.md).
+
 ## What Studio shows
 
 `GET /api/studio/workers` includes `localTools`. `GET /api/studio/tools` returns the saved paths and the same health list. `POST /api/studio/tools` with `action: "save"` writes `studio-tools.json`. `action: "invoke"` runs one tool, and `action: "health"` runs that tool's check (`doctor`, `--version`, or `cli.mjs list`).

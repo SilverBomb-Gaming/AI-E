@@ -37,6 +37,8 @@ Open [http://127.0.0.1:3000/studio](http://127.0.0.1:3000/studio) after `npm run
 
 Optional local tools (headless Blender skills, procedural sound effects, explainer templates, Sculta props, and a copy-quality check) are detected from config and `PATH`. They are not bundled. Setup and the example Windows folders are in [docs/local-tools.md](docs/local-tools.md). Licenses are in [docs/THIRD-PARTY-TOOLS.md](docs/THIRD-PARTY-TOOLS.md).
 
+**Video Autopilot** can also make a local stand-in preview: Ollama writes a shot plan, a constrained helper script stages proxy characters and a camera move, and Blender renders an mp4. Setup is in [docs/stand-in-video.md](docs/stand-in-video.md).
+
 ## Run locally
 
 Requires Node.js 20+.
@@ -73,6 +75,7 @@ Copy `web/.env.example` to `web/.env.local`. Nothing in that file is required fo
 | `AIE_BLENDER_PATH` | No | Blender executable for the 3D worker when the Workers blender path is blank. Then `PATH`. |
 | `AIE_FFMPEG_PATH` | No | ffmpeg executable for the video and music workers when the Workers ffmpeg path is blank. Then `PATH`. |
 | `AIE_FFPROBE_PATH` | No | ffprobe executable when the saved ffprobe path is blank. Otherwise the ffmpeg directory, then `PATH`. |
+| `AIE_STANDIN_MODEL` | No | Ollama model for stand-in previews. When unset, Studio uses the Workers Ollama model. |
 
 Do not commit `.env.local` or any secret key.
 
