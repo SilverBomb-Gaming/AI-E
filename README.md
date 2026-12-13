@@ -70,6 +70,9 @@ Copy `web/.env.example` to `web/.env.local`. Nothing in that file is required fo
 | `AIE_STUDIO_DATA_DIR` | No | Portable directory for studio bots, team chat, and worker outputs. Defaults to `~/.aie-studio`. |
 | `AIE_STUDIO_FORCE_DEMO` | No | Set to `1` so studio bots stay deterministic and do not launch local ffmpeg or Blender. |
 | `OLLAMA_BASE_URL` | No | Base URL for a user-installed Ollama. Defaults to `http://127.0.0.1:11434`. |
+| `AIE_BLENDER_PATH` | No | Blender executable for the 3D worker when the Workers blender path is blank. Then `PATH`. |
+| `AIE_FFMPEG_PATH` | No | ffmpeg executable for the video and music workers when the Workers ffmpeg path is blank. Then `PATH`. |
+| `AIE_FFPROBE_PATH` | No | ffprobe executable when the saved ffprobe path is blank. Otherwise the ffmpeg directory, then `PATH`. |
 
 Do not commit `.env.local` or any secret key.
 

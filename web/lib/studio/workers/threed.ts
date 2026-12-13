@@ -3,21 +3,22 @@ import path from "node:path";
 import { assertInputInside } from "../paths";
 import { delegateLocalTool, implicitThreeDRequest } from "../tools/delegate";
 import { dryResult, writeJsonOutput } from "./files";
-import { probeVersion, resolveBinary, runCommand, statSignature } from "./runtime";
+import { probeVersion, resolveContextBinary, runCommand, statSignature } from "./runtime";
 import type { StudioWorkerAdapter, WorkerContext, WorkerJob, WorkerResult } from "./types";
 
-const MISSING = "blender not detected. Install Blender and ensure blender is on PATH, or set a binary path in Workers. AI-E does not bundle Blender. A simulated dry-run was recorded instead.";
+const MISSING = "blender not detected. Set the blender path in Workers, or set AIE_BLENDER_PATH, or install blender on PATH. AI-E does not bundle Blender. A simulated dry-run was recorded instead.";
+const MISSING_READY = "blender not detected. Set the blender path in Workers, or set AIE_BLENDER_PATH, or install blender on PATH. AI-E does not bundle Blender.";
 
 export const threeDWorker: StudioWorkerAdapter = {
   id: "3d",
   module: "3d",
   label: "3D Worker",
   async checkAvailability(context) {
-    const bin = await resolveBinary("blender", context.blenderPath);
-    if (!bin) return { available: false, detail: "blender not detected. Install Blender and ensure blender is on PATH. AI-E does not bundle Blender." };
+    const bin = await resolveContextBinary(context, "blender");
+    if (!bin) return { available: false, detail: MISSING_READY };
     const version = await probeVersion(bin, ["--version"]);
     if (!version || !/blender/i.test(version)) {
-      return { available: false, detail: "blender not detected. Install Blender and ensure blender is on PATH. AI-E does not bundle Blender." };
+      return { available: false, detail: MISSING_READY };
     }
     return { available: true, detail: version };
   },
@@ -33,7 +34,7 @@ async function runThreeD(job: WorkerJob, context: WorkerContext): Promise<Worker
     if (delegated) return delegated;
   }
   const logs: string[] = [];
-  const bin = context.demo ? null : await resolveBinary("blender", context.blenderPath);
+  const bin = context.demo ? null : await resolveContextBinary(context, "blender");
   if (!bin || context.demo) {
     const reason = context.demo ? "Demo mode records a simulated 3D dry-run and does not launch Blender." : MISSING;
     logs.push(reason);

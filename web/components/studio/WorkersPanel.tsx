@@ -357,11 +357,11 @@ export function WorkersPanel({
             </label>
             <label className="aie-field">
               <span>ffmpeg path</span>
-              <input aria-label="ffmpeg path" value={settings.ffmpegPath} placeholder="Leave blank to use PATH" onChange={(event) => setSettings({ ...settings, ffmpegPath: event.target.value })} />
+              <input aria-label="ffmpeg path" value={settings.ffmpegPath} placeholder="Blank uses AIE_FFMPEG_PATH, then PATH" onChange={(event) => setSettings({ ...settings, ffmpegPath: event.target.value })} />
             </label>
             <label className="aie-field">
               <span>blender path</span>
-              <input aria-label="blender path" value={settings.blenderPath} placeholder="Leave blank to use PATH" onChange={(event) => setSettings({ ...settings, blenderPath: event.target.value })} />
+              <input aria-label="blender path" value={settings.blenderPath} placeholder="Blank uses AIE_BLENDER_PATH, then PATH" onChange={(event) => setSettings({ ...settings, blenderPath: event.target.value })} />
             </label>
             {settings.watchFolders.map((folder: WatchFolder) => (
               <label key={folder.id} className="aie-field">

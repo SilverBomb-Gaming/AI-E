@@ -4,17 +4,17 @@ import path from "node:path";
 import { assertInputInside, safeOutputPath } from "../paths";
 import { delegateLocalTool } from "../tools/delegate";
 import { dryResult, writeJsonOutput } from "./files";
-import { probeVersion, resolveBinary, runCommand, statSignature } from "./runtime";
+import { probeVersion, resolveContextBinary, runCommand, statSignature } from "./runtime";
 import type { StudioWorkerAdapter, WorkerContext, WorkerJob, WorkerResult } from "./types";
 
-const MISSING = "ffmpeg not detected. Install ffmpeg and ffprobe on PATH, or set a binary path in Workers. AI-E does not bundle ffmpeg. Simulated dry-run is available.";
+const MISSING = "ffmpeg not detected. Set the ffmpeg path in Workers, or set AIE_FFMPEG_PATH, or install ffmpeg on PATH. AI-E does not bundle ffmpeg. Simulated dry-run is available.";
 
 async function ffmpegBin(context: WorkerContext): Promise<string | null> {
-  return resolveBinary("ffmpeg", context.ffmpegPath);
+  return resolveContextBinary(context, "ffmpeg");
 }
 
 async function ffprobeBin(context: WorkerContext): Promise<string | null> {
-  return resolveBinary("ffprobe", context.ffprobePath);
+  return resolveContextBinary(context, "ffprobe");
 }
 
 export const videoWorker: StudioWorkerAdapter = {

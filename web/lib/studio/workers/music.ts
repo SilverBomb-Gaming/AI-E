@@ -3,21 +3,22 @@ import path from "node:path";
 import { assertInputInside } from "../paths";
 import { delegateLocalTool } from "../tools/delegate";
 import { dryResult, writeJsonOutput } from "./files";
-import { probeVersion, resolveBinary, runCommand, statSignature } from "./runtime";
+import { probeVersion, resolveContextBinary, runCommand, statSignature } from "./runtime";
 import type { StudioWorkerAdapter, WorkerContext, WorkerJob, WorkerResult } from "./types";
 
-const MISSING = "ffmpeg not detected. Install ffmpeg on PATH to probe audio metadata and waveforms. AI-E does not bundle ffmpeg. A simulated dry-run was recorded instead.";
+const MISSING = "ffmpeg not detected. Set the ffmpeg path in Workers, or set AIE_FFMPEG_PATH, or install ffmpeg on PATH. AI-E does not bundle ffmpeg. A simulated dry-run was recorded instead.";
+const MISSING_READY = "ffmpeg not detected. Set the ffmpeg path in Workers, or set AIE_FFMPEG_PATH, or install ffmpeg on PATH. AI-E does not bundle ffmpeg.";
 
 export const musicWorker: StudioWorkerAdapter = {
   id: "music",
   module: "music",
   label: "Music Worker",
   async checkAvailability(context) {
-    const bin = await resolveBinary("ffmpeg", context.ffmpegPath);
-    if (!bin) return { available: false, detail: "ffmpeg not detected. Install ffmpeg on PATH for audio metadata. AI-E does not bundle ffmpeg." };
+    const bin = await resolveContextBinary(context, "ffmpeg");
+    if (!bin) return { available: false, detail: MISSING_READY };
     const version = await probeVersion(bin, ["-version"]);
     if (!version || !/ffmpeg/i.test(version)) {
-      return { available: false, detail: "ffmpeg not detected. Install ffmpeg on PATH for audio metadata. AI-E does not bundle ffmpeg." };
+      return { available: false, detail: MISSING_READY };
     }
     return { available: true, detail: version };
   },
@@ -32,8 +33,8 @@ async function runMusic(job: WorkerJob, context: WorkerContext): Promise<WorkerR
     if (delegated) return delegated;
   }
   const logs: string[] = [];
-  const bin = context.demo ? null : await resolveBinary("ffprobe", context.ffprobePath);
-  const ffmpeg = context.demo ? null : await resolveBinary("ffmpeg", context.ffmpegPath);
+  const bin = context.demo ? null : await resolveContextBinary(context, "ffprobe");
+  const ffmpeg = context.demo ? null : await resolveContextBinary(context, "ffmpeg");
   const probe = bin ?? ffmpeg;
   if (!probe || !job.inputPath || context.demo) {
     const reason = context.demo

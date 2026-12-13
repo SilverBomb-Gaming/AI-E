@@ -1,5 +1,20 @@
 import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
+import path from "node:path";
+
+import type { WorkerContext } from "./types";
+
+export type BinaryName = "ffmpeg" | "ffprobe" | "blender";
+
+const BINARY_ENV: Record<BinaryName, string> = {
+  ffmpeg: "AIE_FFMPEG_PATH",
+  ffprobe: "AIE_FFPROBE_PATH",
+  blender: "AIE_BLENDER_PATH",
+};
+
+export type BinaryEnv = Record<string, string | undefined>;
+
+export type FindOnPath = (name: string) => Promise<string | null>;
 
 export type CommandResult = {
   code: number;
@@ -60,18 +75,56 @@ function execFileAsync(file: string, args: string[], timeout: number): Promise<{
   });
 }
 
-export async function resolveBinary(name: string, override?: string): Promise<string | null> {
-  const custom = override?.trim();
-  if (custom) {
-    try {
-      const stat = await fs.stat(custom);
-      if (!stat.isFile()) return null;
-      return custom;
-    } catch {
-      return null;
-    }
+async function existingFile(target: string): Promise<string | null> {
+  try {
+    const stat = await fs.stat(target);
+    return stat.isFile() ? target : null;
+  } catch {
+    return null;
   }
-  return findOnPath(name);
+}
+
+/**
+ * Resolve an external binary.
+ * A non-empty Workers setting wins, then the matching AIE_*_PATH variable, then PATH.
+ * A non-empty value that is not a file stops the search so a typo does not silently pick another binary.
+ * ffprobe with neither a setting nor AIE_FFPROBE_PATH is also taken from the directory of the resolved ffmpeg.
+ */
+export async function resolveBinary(
+  name: string,
+  override?: string,
+  env: BinaryEnv = process.env,
+  find: FindOnPath = findOnPath,
+): Promise<string | null> {
+  const settings = override?.trim() ?? "";
+  if (settings) return existingFile(settings);
+  const envKey = name === "ffmpeg" || name === "ffprobe" || name === "blender" ? BINARY_ENV[name] : undefined;
+  const fromEnv = envKey ? (env[envKey]?.trim() ?? "") : "";
+  if (fromEnv) return existingFile(fromEnv);
+  if (name === "ffprobe") {
+    const beside = await ffprobeBesideFfmpeg(env, find);
+    if (beside) return beside;
+  }
+  return find(name);
+}
+
+async function ffprobeBesideFfmpeg(env: BinaryEnv, find: FindOnPath): Promise<string | null> {
+  const ffmpeg = await resolveBinary("ffmpeg", undefined, env, find);
+  if (!ffmpeg) return null;
+  const dir = path.dirname(ffmpeg);
+  for (const candidate of ["ffprobe", "ffprobe.exe"]) {
+    const found = await existingFile(path.join(dir, candidate));
+    if (found) return found;
+  }
+  return null;
+}
+
+export function resolveContextBinary(
+  context: Pick<WorkerContext, "env" | "ffmpegPath" | "ffprobePath" | "blenderPath">,
+  name: BinaryName,
+): Promise<string | null> {
+  const override = name === "blender" ? context.blenderPath : name === "ffprobe" ? context.ffprobePath : context.ffmpegPath;
+  return resolveBinary(name, override, context.env ?? process.env);
 }
 
 export async function probeVersion(bin: string, args: string[]): Promise<string | null> {

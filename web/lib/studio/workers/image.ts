@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { assertInputInside, safeOutputPath } from "../paths";
 import { dryResult, readImageSize, writeJsonOutput } from "./files";
-import { resolveBinary, runCommand, statSignature } from "./runtime";
+import { resolveContextBinary, runCommand, statSignature } from "./runtime";
 import type { StudioWorkerAdapter, WorkerContext, WorkerJob, WorkerResult } from "./types";
 
 const MAX_COPY = 25 * 1024 * 1024;
@@ -48,7 +48,7 @@ async function runImage(job: WorkerJob, context: WorkerContext): Promise<WorkerR
   const preview = safeOutputPath(context.dataDir, "image", `${job.id}-preview${ext}`);
   await fs.mkdir(path.dirname(preview), { recursive: true });
 
-  const ffmpeg = context.demo ? null : await resolveBinary("ffmpeg", context.ffmpegPath);
+  const ffmpeg = context.demo ? null : await resolveContextBinary(context, "ffmpeg");
   let simulated = false;
   if (ffmpeg && size && size.width > 1280) {
     const scaled = safeOutputPath(context.dataDir, "image", `${job.id}-preview.jpg`);
