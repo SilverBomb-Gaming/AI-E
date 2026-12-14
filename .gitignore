@@ -70,3 +70,9 @@ project_registry/projects.json
 # AI-E Studio local runtime (settings, bots, queue, outputs, generated API token)
 .aie-studio/
 web/.aie-studio/
+
+# Shared memory store (local runtime state)
+.aie/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
