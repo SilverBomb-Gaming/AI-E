@@ -1,0 +1,47 @@
+{
+  "cases": [
+    {
+      "name": "write-search-forget",
+      "steps": [
+        {
+          "tool": "memory_write",
+          "arguments": {
+            "project": "video",
+            "agent": "editor",
+            "text": "Thumbnail uses a 640px preview.",
+            "tags": ["thumb"]
+          }
+        },
+        {
+          "tool": "memory_search",
+          "arguments": {
+            "project": "video",
+            "agent": "editor",
+            "query": "thumbnail"
+          }
+        },
+        {
+          "tool": "memory_forget",
+          "arguments": {
+            "project": "video",
+            "agent": "editor",
+            "record_id": "$prev.records.0.id"
+          }
+        },
+        {
+          "tool": "memory_search",
+          "arguments": {
+            "project": "video",
+            "agent": "editor",
+            "query": "thumbnail"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "count": 0,
+        "texts": []
+      }
+    }
+  ]
+}
