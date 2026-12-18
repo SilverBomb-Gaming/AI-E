@@ -106,7 +106,7 @@ _SPECS: tuple[tuple[str, str, dict[str, Any], list[str]], ...] = (
     ),
     (
         "memory_compact",
-        "Summarize older notes in one project and agent. Uses a local Ollama model only when AIE_MEMORY_SUMMARY_MODEL is set, and otherwise writes a deterministic extractive summary.",
+        "Summarize older notes in one project and agent. Uses a local Ollama model only when AIE_MEMORY_SUMMARY_MODEL is set, and that call runs under gpu_guard. Otherwise writes a deterministic extractive summary.",
         {
             "project": _PROJECT,
             "agent": _AGENT,
