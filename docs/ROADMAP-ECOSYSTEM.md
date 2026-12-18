@@ -132,10 +132,10 @@ A fact discovered by the video worker is invisible to the music worker and to th
 
 **Milestone 1, landed.** Shared memory.
 
-- SQLite file at `AIE_MEMORY_DIR` or `~/.aie/memory/memory.sqlite3`.
+- SQLite file at `AIE_MEMORY_DIR`, or `AIE_DATA_ROOT/memory`, or the path in `AIE_KNOWLEDGE_CONFIG`, or `~/.aie/memory/memory.sqlite3`.
 - Namespaces are `project/agent`. Search without an agent reads the whole project. Search never reads a second project.
 - `write`, `search`, and `forget`. Forget hides a row from default search and leaves it in the file.
-- Compaction keeps the newest notes, keeps every decision, and writes one summary. The summary is extractive unless `AIE_MEMORY_SUMMARY_MODEL` is set. A failed local model still stores the extractive summary.
+- Compaction keeps the newest notes, keeps every decision, and writes one summary. The summary is extractive unless `AIE_MEMORY_SUMMARY_MODEL` is set. A set model runs under gpu_guard. A missing guard, a deferral, or a failed local model still stores the extractive summary.
 - Limits: 16,384 characters per note, 50 search hits, tags and metadata size caps. Secret-shaped tokens (`sk-…` and Telegram-shaped tokens) are stored as `[redacted]`.
 - Acceptance, covered by `tests/test_memory_store.py` and `aie/evals/golden/`:
   - A note written in `video/editor` is found by search and disappears from default search after forget.
