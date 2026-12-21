@@ -54,7 +54,7 @@ def compact_namespace(
             model_text = ""
         if model_text:
             summary_text = model_text
-            summary_mode = "ollama"
+            summary_mode = str(getattr(summarizer, "summary_mode", "ollama") or "ollama")
             warning = ""
 
     source_ids = [record.id for record in chosen]

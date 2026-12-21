@@ -13,6 +13,8 @@ Path rules, first match wins:
   sibling ``knowledge`` directory next to the memory directory.
 * ``AIE_MODEL_CACHE_DIR``, else the file's ``model_cache_dir``, else
   ``<knowledge_dir>/models``.
+* ``AIE_COLIBRI_CACHE_DIR``, else the file's ``colibri_cache_dir``, else
+  ``<knowledge_dir>/colibri-cache``.
 
 Relative paths resolve from the process working directory. No drive letter
 is assumed.
@@ -32,6 +34,10 @@ DEFAULT_EMBED_MODEL = "BAAI/bge-m3"
 DEFAULT_EMBED_FALLBACK = "BAAI/bge-small-en-v1.5"
 DEFAULT_RERANK_MODEL = "BAAI/bge-reranker-v2-m3"
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
+DEFAULT_COLIBRI_URL = "http://127.0.0.1:8000/v1"
+DEFAULT_COLIBRI_MODEL = "glm-5.2-colibri"
+DEFAULT_COLIBRI_BIN = "coli"
+DEFAULT_INFERENCE_BACKEND = "ollama"
 DEFAULT_QDRANT_URL = "http://127.0.0.1:6333"
 DEFAULT_JOB_TYPE = "gpu_analysis"
 DEFAULT_SEED = 20261216
@@ -43,6 +49,8 @@ _JOB_TYPES = frozenset({"nvenc_render", "nvdec_analysis", "gpu_analysis"})
 _LOADERS = frozenset({"docling", "unstructured"})
 _DEVICES = frozenset({"cpu", "cuda", "auto"})
 _BACKENDS = frozenset({"sqlite", "qdrant", "pgvector"})
+_INFERENCE_BACKENDS = frozenset({"ollama", "colibri"})
+_LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _TRUE = frozenset({"1", "true", "yes", "on"})
 _FALSE = frozenset({"0", "false", "no", "off"})
 
@@ -79,6 +87,12 @@ _PATH_KEYS = (
     "gen_model",
     "cpu_fallback",
     "ollama_base_url",
+    "inference_backend",
+    "colibri_base_url",
+    "colibri_model",
+    "colibri_bin",
+    "colibri_model_dir",
+    "colibri_cache_dir",
     "gpu_guard_cmd",
     "gpu_guard_job_type",
     "gpu_guard_vram_mb",
@@ -119,6 +133,12 @@ class KnowledgeConfig:
     gen_model: str
     cpu_fallback: bool
     ollama_base_url: str
+    inference_backend: str
+    colibri_base_url: str
+    colibri_model: str
+    colibri_bin: str
+    colibri_model_dir: Path | None
+    colibri_cache_dir: Path
     gpu_guard_cmd: str
     gpu_guard_job_type: str
     gpu_guard_vram_mb: int
@@ -137,6 +157,7 @@ class KnowledgeConfig:
             f"vector_backend={self.vector_backend!r}, "
             f"embed_model={self.embed_model!r}, "
             f"embed_device={self.embed_device!r}, "
+            f"inference_backend={self.inference_backend!r}, "
             f"eval_framework={self.eval_framework!r}, "
             f"pgvector_dsn={dsn!r})"
         )
@@ -239,6 +260,38 @@ def load_knowledge_config(
     gen_model = _override(environ, "AIE_RAG_GEN_MODEL", _file_text(file_values, "gen_model"), "")
     ollama_url = _ollama_url(environ, file_values)
     _validate_http_url(ollama_url, label="Ollama base URL")
+    inference_backend = _choice(
+        _override(
+            environ,
+            "AIE_INFERENCE_BACKEND",
+            _file_text(file_values, "inference_backend"),
+            DEFAULT_INFERENCE_BACKEND,
+        ),
+        allowed=_INFERENCE_BACKENDS,
+        label="inference backend",
+    )
+    colibri_url = normalize_colibri_base_url(
+        _override(environ, "AIE_COLIBRI_BASE_URL", _file_text(file_values, "colibri_base_url"), DEFAULT_COLIBRI_URL)
+    )
+    validate_localhost_url(colibri_url, label="Colibri base URL")
+    colibri_model = _override(
+        environ, "AIE_COLIBRI_MODEL", _file_text(file_values, "colibri_model"), DEFAULT_COLIBRI_MODEL
+    )
+    if not colibri_model:
+        raise KnowledgeConfigError("Colibri model is empty")
+    colibri_bin = _override(environ, "AIE_COLIBRI_BIN", _file_text(file_values, "colibri_bin"), DEFAULT_COLIBRI_BIN)
+    if not colibri_bin:
+        raise KnowledgeConfigError("Colibri binary is empty")
+    colibri_model_dir = _first_path(
+        _present(environ, "AIE_COLIBRI_MODEL_DIR"),
+        _file_text(file_values, "colibri_model_dir"),
+    )
+    colibri_cache = _first_path(
+        _present(environ, "AIE_COLIBRI_CACHE_DIR"),
+        _file_text(file_values, "colibri_cache_dir"),
+    )
+    if colibri_cache is None:
+        colibri_cache = knowledge_dir / "colibri-cache"
     qdrant_url = _override(environ, "AIE_QDRANT_URL", _file_text(file_values, "qdrant_url"), DEFAULT_QDRANT_URL)
     _validate_http_url(qdrant_url, label="Qdrant URL")
     langfuse = _override(environ, "AIE_LANGFUSE_HOST", _file_text(file_values, "langfuse_host"), "")
@@ -276,6 +329,12 @@ def load_knowledge_config(
             label="cpu fallback",
         ),
         ollama_base_url=ollama_url.rstrip("/"),
+        inference_backend=inference_backend,
+        colibri_base_url=colibri_url,
+        colibri_model=colibri_model,
+        colibri_bin=colibri_bin,
+        colibri_model_dir=colibri_model_dir,
+        colibri_cache_dir=colibri_cache,
         gpu_guard_cmd=_override(environ, "AIE_GPU_GUARD_CMD", _file_text(file_values, "gpu_guard_cmd"), ""),
         gpu_guard_job_type=job_type,
         gpu_guard_vram_mb=_nonnegative(
@@ -359,6 +418,102 @@ def ollama_base_url(env: Mapping[str, str], file_values: Mapping[str, object] | 
     return _ollama_url(env, file_values or {})
 
 
+def inference_backend(env: Mapping[str, str], file_values: Mapping[str, object] | None = None) -> str:
+    """Return ``ollama`` or ``colibri``. Ollama stays the default."""
+
+    values = file_values or {}
+    return _choice(
+        _override(env, "AIE_INFERENCE_BACKEND", _file_text(values, "inference_backend"), DEFAULT_INFERENCE_BACKEND),
+        allowed=_INFERENCE_BACKENDS,
+        label="inference backend",
+    )
+
+
+def colibri_base_url(env: Mapping[str, str], file_values: Mapping[str, object] | None = None) -> str:
+    """Return a localhost Colibri OpenAI base URL, including the ``/v1`` suffix."""
+
+    values = file_values or {}
+    url = normalize_colibri_base_url(
+        _override(env, "AIE_COLIBRI_BASE_URL", _file_text(values, "colibri_base_url"), DEFAULT_COLIBRI_URL)
+    )
+    validate_localhost_url(url, label="Colibri base URL")
+    return url
+
+
+def colibri_model_id(env: Mapping[str, str], file_values: Mapping[str, object] | None = None) -> str:
+    values = file_values or {}
+    model = _override(env, "AIE_COLIBRI_MODEL", _file_text(values, "colibri_model"), DEFAULT_COLIBRI_MODEL)
+    if not model:
+        raise KnowledgeConfigError("Colibri model is empty")
+    return model
+
+
+def colibri_bin(env: Mapping[str, str], file_values: Mapping[str, object] | None = None) -> str:
+    values = file_values or {}
+    binary = _override(env, "AIE_COLIBRI_BIN", _file_text(values, "colibri_bin"), DEFAULT_COLIBRI_BIN)
+    if not binary:
+        raise KnowledgeConfigError("Colibri binary is empty")
+    return binary
+
+
+def colibri_serve_argv(
+    *,
+    binary: str,
+    base_url: str,
+    model: str,
+    model_dir: Path | None,
+) -> list[str]:
+    """Build ``coli serve`` arguments. This process does not start the server."""
+
+    from urllib.parse import urlparse
+
+    parsed = urlparse(base_url)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    argv = [binary, "serve", "--host", host, "--port", str(port), "--model-id", model]
+    if model_dir is not None:
+        argv.extend(["--model", str(model_dir)])
+    return argv
+
+
+def colibri_environment(
+    *,
+    model_dir: Path | None,
+    cache_dir: Path,
+    model: str,
+) -> dict[str, str]:
+    """Environment updates for an operator-started ``coli serve``. Not applied on import."""
+
+    updates = {"COLI_MODEL_ID": model, "AIE_COLIBRI_CACHE_DIR": str(cache_dir)}
+    if model_dir is not None:
+        updates["COLI_MODEL"] = str(model_dir)
+    return updates
+
+
+def normalize_colibri_base_url(value: str) -> str:
+    trimmed = value.strip().rstrip("/")
+    if not trimmed:
+        return DEFAULT_COLIBRI_URL
+    if trimmed.endswith("/v1"):
+        return trimmed
+    return trimmed + "/v1"
+
+
+def validate_localhost_url(value: str, *, label: str) -> None:
+    """Accept only http(s) URLs whose host is loopback. Credentials are rejected."""
+
+    from urllib.parse import urlparse
+
+    parsed = urlparse(value.strip())
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise KnowledgeConfigError(f"{label} must be an http or https URL")
+    if parsed.username or parsed.password:
+        raise KnowledgeConfigError(f"{label} must not include credentials")
+    host = (parsed.hostname or "").lower()
+    if host not in _LOCAL_HOSTS:
+        raise KnowledgeConfigError(f"{label} must be a localhost URL")
+
+
 def check_model_id(value: str, *, label: str) -> str:
     """Reject non-commercial and unverified model ids. Empty is invalid."""
 
@@ -420,7 +575,8 @@ def _flatten(payload: Mapping[str, object]) -> dict[str, object]:
         "store": ("backend", "qdrant_url", "pgvector_dsn"),
         "rerank": ("model",),
         "retrieval": ("top_k", "candidates"),
-        "generation": ("model", "cpu_fallback", "ollama_base_url"),
+        "generation": ("model", "cpu_fallback", "ollama_base_url", "backend"),
+        "colibri": ("base_url", "model", "bin", "model_dir", "cache_dir"),
         "gpu_guard": ("command", "job_type", "vram_mb", "est_min", "no_wait"),
         "eval": ("framework", "langfuse_host", "thresholds", "seed"),
     }
@@ -433,6 +589,12 @@ def _flatten(payload: Mapping[str, object]) -> dict[str, object]:
         ("store", "backend"): "vector_backend",
         ("rerank", "model"): "rerank_model",
         ("generation", "model"): "gen_model",
+        ("generation", "backend"): "inference_backend",
+        ("colibri", "base_url"): "colibri_base_url",
+        ("colibri", "model"): "colibri_model",
+        ("colibri", "bin"): "colibri_bin",
+        ("colibri", "model_dir"): "colibri_model_dir",
+        ("colibri", "cache_dir"): "colibri_cache_dir",
         ("gpu_guard", "command"): "gpu_guard_cmd",
         ("gpu_guard", "job_type"): "gpu_guard_job_type",
         ("gpu_guard", "vram_mb"): "gpu_guard_vram_mb",

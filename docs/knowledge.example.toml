@@ -35,7 +35,20 @@ candidates = 30
 [generation]
 model = ""
 cpu_fallback = false
+# ollama stays the default. Set backend = "colibri" only when coli serve is running.
+backend = "ollama"
 ollama_base_url = "http://127.0.0.1:11434"
+
+# Colibri is an optional local backend. Paths below are generic placeholders.
+# Point them at directories on this machine. Environment variables override the file:
+# AIE_INFERENCE_BACKEND, AIE_COLIBRI_BASE_URL, AIE_COLIBRI_MODEL, AIE_COLIBRI_BIN,
+# AIE_COLIBRI_MODEL_DIR, AIE_COLIBRI_CACHE_DIR.
+[colibri]
+base_url = "http://127.0.0.1:8000/v1"
+model = "glm-5.2-colibri"
+bin = "coli"
+model_dir = ""
+cache_dir = ""
 
 [gpu_guard]
 command = ""

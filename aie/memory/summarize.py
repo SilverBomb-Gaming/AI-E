@@ -1,10 +1,10 @@
-"""Optional Ollama summary hook.
+"""Optional local summary hook.
 
 Compaction calls this only when a summary model is configured. Any failure
 raises ``SummarizerError`` so the caller can keep the extractive summary.
 ``load_summarizer`` returns a gpu_guard-backed summarizer. The HTTP client
 below runs in that guard's child process. The direct request does not name
-a device.
+a device. Colibri uses the same guarded path when selected.
 """
 
 from __future__ import annotations
@@ -128,17 +128,30 @@ def summarizer_from_env(env: Mapping[str, str] | None = None) -> Summarizer | No
     from aie.knowledge.guard import load_guard_settings
 
     settings = load_guard_settings(environ)
-    _validate_base_url(settings.ollama_base_url)
+    backend = settings.inference_backend
+    if backend == "colibri":
+        base_url = settings.colibri_base_url
+        default_timeout = 120.0
+    else:
+        _validate_base_url(settings.ollama_base_url)
+        base_url = settings.ollama_base_url
+        default_timeout = 20.0
     raw_timeout = str(environ.get("AIE_MEMORY_SUMMARY_TIMEOUT") or "").strip()
-    timeout = 20.0
+    timeout = default_timeout
     if raw_timeout:
         try:
             timeout = float(raw_timeout)
         except ValueError:
-            timeout = 20.0
+            timeout = default_timeout
         if timeout <= 0:
-            timeout = 20.0
-    return GuardedSummarizer(base_url=settings.ollama_base_url, model=model, settings=settings, timeout=timeout)
+            timeout = default_timeout
+    return GuardedSummarizer(
+        base_url=base_url,
+        model=model,
+        settings=settings,
+        timeout=timeout,
+        backend=backend,
+    )
 
 
 def load_summarizer(env: Mapping[str, str] | None = None) -> Summarizer | None:

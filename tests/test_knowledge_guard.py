@@ -43,7 +43,10 @@ def _citation() -> Citation:
 def test_guard_modules_do_not_call_urlopen() -> None:
     root = Path(__file__).resolve().parents[1] / "aie" / "knowledge"
     for name in ("generate.py", "guard.py"):
-        assert "urlopen" not in (root / name).read_text(encoding="utf-8")
+        text = (root / name).read_text(encoding="utf-8")
+        assert "urlopen" not in text
+        assert "from .colibri import" not in text
+        assert "import colibri" not in text
 
 
 def test_summarizer_success_and_exit_75_never_call_ollama(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
