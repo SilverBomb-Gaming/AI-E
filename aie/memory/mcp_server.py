@@ -7,8 +7,11 @@ The server speaks newline-delimited JSON-RPC and also accepts LSP-style
 from __future__ import annotations
 
 import json
+import os
 import sys
 from typing import Any, BinaryIO
+
+from aie.knowledge.mcp_tools import KNOWLEDGE_MCP_TOOLS, execute_knowledge_tool
 
 from .store import MemoryStore, open_store
 from .summarize import Summarizer, load_summarizer
@@ -19,9 +22,16 @@ SERVER_INFO = {"name": "aie-memory", "version": "0.1.0"}
 
 
 class MemoryMcpServer:
-    def __init__(self, store: MemoryStore, summarizer: Summarizer | None = None) -> None:
+    def __init__(
+        self,
+        store: MemoryStore,
+        summarizer: Summarizer | None = None,
+        *,
+        include_knowledge: bool = False,
+    ) -> None:
         self.store = store
         self.summarizer = summarizer
+        self.include_knowledge = include_knowledge
 
     def handle(self, message: dict[str, Any]) -> dict[str, Any] | None:
         if not isinstance(message, dict):
@@ -43,13 +53,19 @@ class MemoryMcpServer:
         if method == "ping":
             return _result(message_id, {})
         if method == "tools/list":
-            return _result(message_id, {"tools": list(MCP_TOOLS)})
+            tools = list(MCP_TOOLS)
+            if self.include_knowledge:
+                tools.extend(KNOWLEDGE_MCP_TOOLS)
+            return _result(message_id, {"tools": tools})
         if method == "tools/call":
             name = params.get("name")
             arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
             if not isinstance(name, str) or not name.strip():
                 return _tool_result(message_id, {"ok": False, "error": "tool name is required", "records": [], "count": 0}, is_error=True)
-            payload = execute_memory_tool(name, arguments, store=self.store, summarizer=self.summarizer)
+            if self.include_knowledge and name.startswith("knowledge_"):
+                payload = execute_knowledge_tool(name, arguments)
+            else:
+                payload = execute_memory_tool(name, arguments, store=self.store, summarizer=self.summarizer)
             return _tool_result(message_id, payload, is_error=not payload.get("ok", False))
         return _error(message_id, -32601, "Method not found")
 
@@ -76,10 +92,15 @@ def serve_stdio(stdin: BinaryIO, stdout: BinaryIO, server: MemoryMcpServer) -> N
 def main() -> int:
     store = open_store()
     try:
-        serve_stdio(sys.stdin.buffer, sys.stdout.buffer, MemoryMcpServer(store, load_summarizer()))
+        server = MemoryMcpServer(store, load_summarizer(), include_knowledge=_knowledge_enabled())
+        serve_stdio(sys.stdin.buffer, sys.stdout.buffer, server)
     finally:
         store.close()
     return 0
+
+
+def _knowledge_enabled() -> bool:
+    return str(os.environ.get("AIE_KNOWLEDGE_MCP") or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _tool_result(message_id: object, payload: dict[str, Any], *, is_error: bool) -> dict[str, Any]:

@@ -1,0 +1,11 @@
+{
+  "framework": "ragas",
+  "report": "local",
+  "langfuse": "optional",
+  "status": "proposed",
+  "notes": "Starting deltas only. They are not a measured baseline.",
+  "metrics": {
+    "hit_at_5": {"max_drop": 0.02},
+    "faithfulness": {"max_drop": 0.03}
+  }
+}

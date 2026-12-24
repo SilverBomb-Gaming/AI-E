@@ -76,3 +76,6 @@ web/.aie-studio/
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
+
+# Local knowledge config and index (machine paths stay out of git)
+knowledge.toml
