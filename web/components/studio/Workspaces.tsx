@@ -11,6 +11,7 @@ import type { BotModule } from "@/lib/studio/bot-model";
 import { formatJobStatus } from "@/lib/studio/format";
 import type { Capture, ChatLine, Job } from "@/lib/studio/types";
 
+import { StandinPanel } from "./StandinPanel";
 import { useStudio } from "./studio-context";
 
 function Frame({
@@ -134,7 +135,7 @@ export function VideoWorkspace() {
   const { queueLocalJob, state } = useStudio();
   const jobs = state.jobs.filter((job) => job.kindLabel === "Video Render");
   return (
-    <Frame title="VIDEO AUTOPILOT" subtitle="Queue a local episode render. Captions keep running in the background." testId="workspace-view-video">
+    <Frame title="VIDEO AUTOPILOT" subtitle="Queue a local episode render, or make a rough stand-in preview from a prompt." testId="workspace-view-video">
       <form
         className="aie-panel"
         onSubmit={(event) => {
@@ -175,6 +176,7 @@ export function VideoWorkspace() {
           ))}
         </div>
       </div>
+      <StandinPanel />
     </Frame>
   );
 }

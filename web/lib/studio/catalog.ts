@@ -19,7 +19,7 @@ export type BotDef = {
 export const WORKSPACES: readonly WorkspaceDef[] = [
   { id: "command", label: "Command", hint: "Run a bounded plan on this machine" },
   { id: "watch", label: "Watch List", hint: "Review and approve generated assets" },
-  { id: "video", label: "Video Autopilot", hint: "Queue a local episode render" },
+  { id: "video", label: "Video Autopilot", hint: "Queue a local episode render or a stand-in preview" },
   { id: "music", label: "Music Autopilot", hint: "Queue a local score cue" },
   { id: "image", label: "Image Autopilot", hint: "Queue a local still" },
   { id: "pipeline", label: "3D Pipeline", hint: "Queue a review-gated validation pass" },
