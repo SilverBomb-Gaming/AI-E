@@ -12,6 +12,7 @@ from .config import (
     load_knowledge_config,
 )
 from .models import Chunk, Citation, GenerationResult, KnowledgeConfigError, ScoredChunk
+from .recipes import Recipe
 
 __all__ = [
     "DEFAULT_EMBED_FALLBACK",
@@ -21,6 +22,7 @@ __all__ = [
     "GenerationResult",
     "KnowledgeConfig",
     "KnowledgeConfigError",
+    "Recipe",
     "ScoredChunk",
     "cache_environment",
     "load_knowledge_config",

@@ -1,0 +1,49 @@
+{
+  "cases": [
+    {
+      "name": "hybrid-rrf-finds-the-matching-section",
+      "steps": [
+        {
+          "tool": "knowledge_ingest",
+          "arguments": {
+            "project": "video",
+            "name": "camera.md",
+            "licence": "internal",
+            "text": "# Camera\n\nThe follow camera sits behind the player.\n"
+          }
+        },
+        {
+          "tool": "knowledge_ingest",
+          "arguments": {
+            "project": "video",
+            "name": "preview.md",
+            "licence": "internal",
+            "text": "# Preview\n\nThumbnail preview width is 640.\n"
+          }
+        },
+        {
+          "tool": "knowledge_ingest",
+          "arguments": {
+            "project": "music",
+            "name": "cue.md",
+            "licence": "internal",
+            "text": "# Cue\n\nThe music stem cue stays in the music project.\n"
+          }
+        },
+        {
+          "tool": "knowledge_search",
+          "arguments": {
+            "project": "video",
+            "query": "thumbnail preview width",
+            "limit": 1
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "count": 1,
+        "text_contains": ["Thumbnail preview width is 640"]
+      }
+    }
+  ]
+}

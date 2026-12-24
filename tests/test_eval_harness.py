@@ -16,8 +16,13 @@ def test_golden_memory_cases_pass_offline(tmp_path: Path, monkeypatch) -> None:
     reports = run_directory(GOLDEN, root=tmp_path)
     assert sorted(report.name for report in reports) == [
         "extractive-compact-hides-older-notes",
+        "hybrid-rrf-finds-the-matching-section",
+        "incremental-ingest-skips-same-bytes",
         "injected-instructions-stay-data",
         "project-namespace-isolation",
+        "recipe-save-search-round-trip",
+        "reingest-then-search-finds-preview",
+        "retrieved-instructions-stay-fenced-data",
         "write-search-forget",
     ]
     failed = [report for report in reports if not report.passed]
@@ -26,7 +31,7 @@ def test_golden_memory_cases_pass_offline(tmp_path: Path, monkeypatch) -> None:
 
 def test_loader_reads_every_golden_file() -> None:
     cases = load_cases(GOLDEN)
-    assert len(cases) == 4
+    assert len(cases) == 9
     assert all(case.steps for case in cases)
 
 

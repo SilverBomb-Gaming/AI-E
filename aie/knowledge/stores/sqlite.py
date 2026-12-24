@@ -44,10 +44,23 @@ CREATE TABLE IF NOT EXISTS chunks (
     embedding_json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_chunks_project ON chunks(project, agent);
+CREATE INDEX IF NOT EXISTS idx_chunks_source ON chunks(project, source_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
     chunk_id UNINDEXED,
     text,
     tokenize = 'unicode61'
+);
+CREATE TABLE IF NOT EXISTS sources (
+    source_id TEXT NOT NULL,
+    project TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    path TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    licence TEXT NOT NULL,
+    ingested_at TEXT NOT NULL,
+    chunk_count INTEGER NOT NULL,
+    media_type TEXT NOT NULL,
+    PRIMARY KEY (project, path)
 );
 """
 
@@ -70,7 +83,7 @@ class SqliteVecStore:
         self._conn.execute("PRAGMA busy_timeout=5000")
         self._conn.executescript(SCHEMA)
         self._conn.execute(
-            "INSERT INTO meta(key, value) VALUES('schema_version', '1') ON CONFLICT(key) DO NOTHING"
+            "INSERT INTO meta(key, value) VALUES('schema_version', '2') ON CONFLICT(key) DO UPDATE SET value = '2'"
         )
         self._vec_ready = _try_load_sqlite_vec(self._conn)
         self._vec_dimension: int | None = None
@@ -320,6 +333,81 @@ class SqliteVecStore:
             reference_only=bool(row["reference_only"]),
             memory_id=str(row["memory_id"]),
         )
+
+    def get_source(self, *, project: str, path: str) -> dict[str, object] | None:
+        project_name = normalize_name(project, label="project")
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM sources WHERE project = ? AND path = ?",
+                (project_name, path),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "source_id": str(row["source_id"]),
+            "project": str(row["project"]),
+            "agent": str(row["agent"]),
+            "path": str(row["path"]),
+            "sha256": str(row["sha256"]),
+            "licence": str(row["licence"]),
+            "ingested_at": str(row["ingested_at"]),
+            "chunk_count": int(row["chunk_count"]),
+            "media_type": str(row["media_type"]),
+        }
+
+    def record_source(
+        self,
+        *,
+        source_id: str,
+        project: str,
+        agent: str,
+        path: str,
+        sha256: str,
+        licence: str,
+        ingested_at: str,
+        chunk_count: int,
+        media_type: str,
+    ) -> None:
+        project_name = normalize_name(project, label="project")
+        agent_name = normalize_name(agent, label="agent") if agent else ""
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO sources(
+                    source_id, project, agent, path, sha256, licence,
+                    ingested_at, chunk_count, media_type
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(project, path) DO UPDATE SET
+                    source_id = excluded.source_id,
+                    agent = excluded.agent,
+                    sha256 = excluded.sha256,
+                    licence = excluded.licence,
+                    ingested_at = excluded.ingested_at,
+                    chunk_count = excluded.chunk_count,
+                    media_type = excluded.media_type
+                """,
+                (
+                    source_id,
+                    project_name,
+                    agent_name,
+                    path,
+                    sha256,
+                    licence,
+                    ingested_at,
+                    chunk_count,
+                    media_type,
+                ),
+            )
+            self._conn.commit()
+
+    def chunk_ids_for_source(self, *, project: str, source_id: str) -> list[str]:
+        project_name = normalize_name(project, label="project")
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id FROM chunks WHERE project = ? AND source_id = ? ORDER BY id",
+                (project_name, source_id),
+            ).fetchall()
+        return [str(row["id"]) for row in rows]
 
 
 def _prepare_chunk(chunk: Chunk) -> Chunk:

@@ -18,6 +18,7 @@ from typing import Sequence
 
 from aie.memory.names import redact_text
 
+from .context import assemble_context
 from .guard import (
     EXIT_DEFERRED,
     GuardNotConfigured,
@@ -115,16 +116,23 @@ class GuardedGenerator:
                 "page": item.page,
                 "licence": item.licence,
                 "reference_only": item.reference_only,
+                "heading": item.heading,
                 "text": redact_text(item.text),
             }
             for item in cited
         ]
+        fenced = assemble_context(cited)
         try:
             result, mode = _invoke(
                 settings=self.settings,
                 base_url=self.base_url,
                 model=self.model,
-                request={"kind": "answer", "question": redact_text(question), "passages": passages},
+                request={
+                    "kind": "answer",
+                    "question": redact_text(question),
+                    "passages": passages,
+                    "context": fenced,
+                },
                 name="aie-knowledge-answer",
                 runner=self._runner,
                 backend=self.backend,
@@ -280,6 +288,7 @@ def _extractive(citations: Sequence[Citation], *, deferred: bool, reason: str) -
         flag = " reference-only" if item.reference_only else ""
         snippet = " ".join(redact_text(item.text).split())[:300]
         lines.append(f"- [{item.chunk_id}] {item.source_id}{page} {item.licence}{flag}: {snippet}")
+    lines.append(assemble_context(citations) if citations else assemble_context(()))
     return GenerationResult(
         answer="\n".join(lines),
         answer_mode="extractive",

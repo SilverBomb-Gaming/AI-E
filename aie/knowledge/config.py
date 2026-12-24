@@ -43,6 +43,11 @@ DEFAULT_JOB_TYPE = "gpu_analysis"
 DEFAULT_SEED = 20261216
 DEFAULT_TOP_K = 5
 DEFAULT_CANDIDATES = 30
+DEFAULT_CHUNK_SIZE = 800
+DEFAULT_CHUNK_OVERLAP = 120
+DEFAULT_CONTEXT_CHARS = 4000
+DEFAULT_EMBED_RUNTIME = "hashing"
+DEFAULT_RERANK_RUNTIME = "lexical"
 EVAL_FRAMEWORK = "ragas"
 
 _JOB_TYPES = frozenset({"nvenc_render", "nvdec_analysis", "gpu_analysis"})
@@ -50,6 +55,8 @@ _LOADERS = frozenset({"docling", "unstructured"})
 _DEVICES = frozenset({"cpu", "cuda", "auto"})
 _BACKENDS = frozenset({"sqlite", "qdrant", "pgvector"})
 _INFERENCE_BACKENDS = frozenset({"ollama", "colibri"})
+_EMBED_RUNTIMES = frozenset({"hashing", "fastembed"})
+_RERANK_RUNTIMES = frozenset({"lexical", "passthrough", "cross-encoder"})
 _LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _TRUE = frozenset({"1", "true", "yes", "on"})
 _FALSE = frozenset({"0", "false", "no", "off"})
@@ -84,6 +91,11 @@ _PATH_KEYS = (
     "rerank_model",
     "top_k",
     "candidates",
+    "chunk_size",
+    "chunk_overlap",
+    "context_chars",
+    "embed_runtime",
+    "rerank_runtime",
     "gen_model",
     "cpu_fallback",
     "ollama_base_url",
@@ -123,13 +135,18 @@ class KnowledgeConfig:
     embed_model: str
     embed_fallback_model: str
     embed_device: str
+    embed_runtime: str
     model_cache_dir: Path
     vector_backend: str
     qdrant_url: str
     pgvector_dsn: str
     rerank_model: str
+    rerank_runtime: str
     top_k: int
     candidates: int
+    chunk_size: int
+    chunk_overlap: int
+    context_chars: int
     gen_model: str
     cpu_fallback: bool
     ollama_base_url: str
@@ -254,6 +271,34 @@ def load_knowledge_config(
         raise KnowledgeConfigError("candidates must be at least top_k")
     if candidates > 100:
         raise KnowledgeConfigError("candidates must be at most 100")
+    chunk_size = _positive(
+        _override(environ, "AIE_CHUNK_SIZE", _file_text(file_values, "chunk_size"), str(DEFAULT_CHUNK_SIZE)),
+        label="chunk_size",
+    )
+    chunk_overlap = _nonnegative(
+        _override(environ, "AIE_CHUNK_OVERLAP", _file_text(file_values, "chunk_overlap"), str(DEFAULT_CHUNK_OVERLAP)),
+        label="chunk_overlap",
+    )
+    if chunk_size < 64 or chunk_size > 8000:
+        raise KnowledgeConfigError("chunk_size is outside the allowed range")
+    if chunk_overlap >= chunk_size or chunk_overlap > 2000:
+        raise KnowledgeConfigError("chunk_overlap is outside the allowed range")
+    context_chars = _positive(
+        _override(environ, "AIE_CONTEXT_CHARS", _file_text(file_values, "context_chars"), str(DEFAULT_CONTEXT_CHARS)),
+        label="context_chars",
+    )
+    if context_chars < 200 or context_chars > 32000:
+        raise KnowledgeConfigError("context_chars is outside the allowed range")
+    embed_runtime = _choice(
+        _override(environ, "AIE_EMBED_RUNTIME", _file_text(file_values, "embed_runtime"), DEFAULT_EMBED_RUNTIME),
+        allowed=_EMBED_RUNTIMES,
+        label="embed runtime",
+    )
+    rerank_runtime = _choice(
+        _override(environ, "AIE_RERANK_RUNTIME", _file_text(file_values, "rerank_runtime"), DEFAULT_RERANK_RUNTIME),
+        allowed=_RERANK_RUNTIMES,
+        label="rerank runtime",
+    )
     rerank = _override(environ, "AIE_RERANK_MODEL", _file_text(file_values, "rerank_model"), DEFAULT_RERANK_MODEL)
     if rerank:
         rerank = check_model_id(rerank, label="rerank model")
@@ -316,13 +361,18 @@ def load_knowledge_config(
         embed_model=embed_model,
         embed_fallback_model=fallback,
         embed_device=device,
+        embed_runtime=embed_runtime,
         model_cache_dir=model_cache,
         vector_backend=backend,
         qdrant_url=qdrant_url,
         pgvector_dsn=dsn,
         rerank_model=rerank,
+        rerank_runtime=rerank_runtime,
         top_k=top_k,
         candidates=candidates,
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
+        context_chars=context_chars,
         gen_model=gen_model,
         cpu_fallback=_bool_value(
             _override(environ, "AIE_RAG_CPU_FALLBACK", _file_text(file_values, "cpu_fallback"), "false"),
@@ -571,10 +621,10 @@ def _flatten(payload: Mapping[str, object]) -> dict[str, object]:
     sections = {
         "paths": ("memory_dir", "knowledge_dir", "model_cache_dir", "sources", "reference_dirs"),
         "loader": ("name", "python"),
-        "embed": ("model", "fallback_model", "device"),
+        "embed": ("model", "fallback_model", "device", "runtime"),
         "store": ("backend", "qdrant_url", "pgvector_dsn"),
-        "rerank": ("model",),
-        "retrieval": ("top_k", "candidates"),
+        "rerank": ("model", "runtime"),
+        "retrieval": ("top_k", "candidates", "chunk_size", "chunk_overlap", "context_chars"),
         "generation": ("model", "cpu_fallback", "ollama_base_url", "backend"),
         "colibri": ("base_url", "model", "bin", "model_dir", "cache_dir"),
         "gpu_guard": ("command", "job_type", "vram_mb", "est_min", "no_wait"),
@@ -586,8 +636,10 @@ def _flatten(payload: Mapping[str, object]) -> dict[str, object]:
         ("embed", "model"): "embed_model",
         ("embed", "fallback_model"): "embed_fallback_model",
         ("embed", "device"): "embed_device",
+        ("embed", "runtime"): "embed_runtime",
         ("store", "backend"): "vector_backend",
         ("rerank", "model"): "rerank_model",
+        ("rerank", "runtime"): "rerank_runtime",
         ("generation", "model"): "gen_model",
         ("generation", "backend"): "inference_backend",
         ("colibri", "base_url"): "colibri_base_url",

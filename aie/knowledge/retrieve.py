@@ -1,7 +1,8 @@
 """Hybrid retrieval over the swappable store, embedder, and reranker.
 
-Reciprocal rank fusion needs no shared score scale. Phase 1 can run this
-with the hashing embedder and the SQLite store. It does not download models.
+Reciprocal rank fusion needs no shared score scale. BM25 and cosine lists
+are fused, then the configured reranker runs. The default reranker is
+lexical overlap. This module does not download models.
 """
 
 from __future__ import annotations

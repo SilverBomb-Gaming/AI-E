@@ -1,0 +1,59 @@
+{
+  "cases": [
+    {
+      "name": "incremental-ingest-skips-same-bytes",
+      "steps": [
+        {
+          "tool": "knowledge_ingest",
+          "arguments": {
+            "project": "video",
+            "agent": "editor",
+            "name": "preview.md",
+            "licence": "internal",
+            "text": "# Preview\n\nThumbnail width is 640 pixels.\n\n## Export\n\nKeep the preview on this machine.\n"
+          }
+        },
+        {
+          "tool": "knowledge_ingest",
+          "arguments": {
+            "project": "video",
+            "agent": "editor",
+            "name": "preview.md",
+            "licence": "internal",
+            "text": "# Preview\n\nThumbnail width is 640 pixels.\n\n## Export\n\nKeep the preview on this machine.\n"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "skipped": true,
+        "count": 1
+      }
+    },
+    {
+      "name": "reingest-then-search-finds-preview",
+      "steps": [
+        {
+          "tool": "knowledge_ingest",
+          "arguments": {
+            "project": "video",
+            "name": "preview.md",
+            "licence": "internal",
+            "text": "# Preview\n\nThumbnail width is 640 pixels.\n"
+          }
+        },
+        {
+          "tool": "knowledge_search",
+          "arguments": {
+            "project": "video",
+            "query": "thumbnail width"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "text_contains": ["Thumbnail width is 640"]
+      }
+    }
+  ]
+}
