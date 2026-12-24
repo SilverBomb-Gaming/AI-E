@@ -2,8 +2,9 @@
 
 Every model call is a child of ``gpu_guard``. Exit 75 returns cited
 passages. An optional CPU Ollama fallback is passed to ``gpu_guard`` as
-``--cpu-fallback`` and is not run by this process. There is no direct
-HTTP client here.
+``--cpu-fallback`` and is not run by this process. Colibri uses the same
+guard path and has no unguarded fallback. There is no direct HTTP client
+here.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ _KEEP_ALIVE = "30s"
 
 
 class GuardedSummarizer:
-    """``Summarizer`` implementation that never calls Ollama itself."""
+    """``Summarizer`` implementation that never calls a local model itself."""
 
     def __init__(
         self,
@@ -43,12 +44,15 @@ class GuardedSummarizer:
         settings: GuardSettings,
         timeout: float = 20.0,
         runner: Runner | None = None,
+        backend: str = "ollama",
     ) -> None:
+        self.backend = _backend_name(backend)
         self.base_url = base_url.strip().rstrip("/")
         self.model = model.strip()
         if not self.model:
             raise ValueError("summary model is empty")
         self.settings = settings
+        self.summary_mode = "colibri" if self.backend == "colibri" else "ollama"
         self._runner = runner if runner is not None else subprocess_runner(timeout=timeout)
 
     def summarize(self, texts: Sequence[str]) -> str:
@@ -63,6 +67,7 @@ class GuardedSummarizer:
                 request={"kind": "summary", "texts": redacted},
                 name="aie-memory-compact",
                 runner=self._runner,
+                backend=self.backend,
             )
         except GuardNotConfigured as exc:
             raise SummarizerError("gpu_guard command is not configured") from exc
@@ -89,7 +94,9 @@ class GuardedGenerator:
         settings: GuardSettings,
         timeout: float = 20.0,
         runner: Runner | None = None,
+        backend: str = "ollama",
     ) -> None:
+        self.backend = _backend_name(backend)
         self.model = model.strip()
         self.base_url = base_url.strip().rstrip("/")
         self.settings = settings
@@ -120,6 +127,7 @@ class GuardedGenerator:
                 request={"kind": "answer", "question": redact_text(question), "passages": passages},
                 name="aie-knowledge-answer",
                 runner=self._runner,
+                backend=self.backend,
             )
         except GuardNotConfigured:
             return _extractive(cited, deferred=True, reason="gpu_guard command is not configured")
@@ -147,13 +155,16 @@ def _invoke(
     request: dict[str, object],
     name: str,
     runner: Runner,
+    backend: str,
 ) -> tuple[GuardResult, str]:
     path = _write_request(request)
     try:
-        child = _child_argv(base_url=base_url, model=model, request_path=path, num_gpu=None)
+        child = _child_argv(backend=backend, base_url=base_url, model=model, request_path=path, num_gpu=None)
         fallback = None
-        if settings.cpu_fallback:
-            fallback = _child_argv(base_url=base_url, model=model, request_path=path, num_gpu=0)
+        if settings.cpu_fallback and backend == "ollama":
+            fallback = _child_argv(
+                backend=backend, base_url=base_url, model=model, request_path=path, num_gpu=0
+            )
         argv = build_guard_argv(settings, child=child, fallback_child=fallback, name=name)
         result = run_guarded(argv, runner=runner)
         return result, _mode(result.stdout)
@@ -161,23 +172,66 @@ def _invoke(
         path.unlink(missing_ok=True)
 
 
-def _child_argv(*, base_url: str, model: str, request_path: Path, num_gpu: int | None) -> list[str]:
+def _child_argv(
+    *,
+    backend: str,
+    base_url: str,
+    model: str,
+    request_path: Path,
+    num_gpu: int | None,
+) -> list[str]:
+    module = "aie.knowledge.colibri_child" if backend == "colibri" else "aie.knowledge.ollama_child"
     argv = [
         sys.executable,
         "-m",
-        "aie.knowledge.ollama_child",
+        module,
         "--base-url",
         base_url,
         "--model",
         model,
         "--request",
         str(request_path),
-        "--keep-alive",
-        _KEEP_ALIVE,
     ]
-    if num_gpu is not None:
-        argv.extend(["--num-gpu", str(num_gpu)])
+    if backend != "colibri":
+        argv.extend(["--keep-alive", _KEEP_ALIVE])
+        if num_gpu is not None:
+            argv.extend(["--num-gpu", str(num_gpu)])
     return argv
+
+
+def generator_from_settings(
+    settings: GuardSettings,
+    *,
+    gen_model: str = "",
+    timeout: float | None = None,
+    runner: Runner | None = None,
+) -> GuardedGenerator:
+    """Build a guarded generator for the configured backend. Does not open a socket."""
+
+    backend = _backend_name(settings.inference_backend)
+    if backend == "colibri":
+        model = gen_model.strip() or settings.colibri_model
+        base_url = settings.colibri_base_url
+        wait = 120.0 if timeout is None else timeout
+    else:
+        model = gen_model.strip()
+        base_url = settings.ollama_base_url
+        wait = 20.0 if timeout is None else timeout
+    return GuardedGenerator(
+        model=model,
+        base_url=base_url,
+        settings=settings,
+        timeout=wait,
+        runner=runner,
+        backend=backend,
+    )
+
+
+def _backend_name(value: str) -> str:
+    text = str(value or "ollama").strip().lower() or "ollama"
+    if text not in {"ollama", "colibri"}:
+        raise ValueError("inference backend is not supported")
+    return text
 
 
 def _write_request(payload: dict[str, object]) -> Path:

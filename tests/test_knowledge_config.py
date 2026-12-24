@@ -31,6 +31,11 @@ def test_defaults_are_local_and_do_not_create_directories(tmp_path: Path) -> Non
     assert config.langfuse_host == ""
     assert config.tracing == "local"
     assert config.cpu_fallback is False
+    assert config.inference_backend == "ollama"
+    assert config.colibri_base_url == "http://127.0.0.1:8000/v1"
+    assert config.colibri_model == "glm-5.2-colibri"
+    assert config.colibri_cache_dir == config.knowledge_dir / "colibri-cache"
+    assert not config.colibri_cache_dir.exists()
     assert config.memory_dir == (tmp_path / "home" / ".aie" / "memory").resolve()
     assert config.knowledge_dir == (tmp_path / "home" / ".aie" / "knowledge").resolve()
     assert config.model_cache_dir == config.knowledge_dir / "models"
@@ -100,6 +105,9 @@ def test_example_config_is_not_hardcoded_into_defaults() -> None:
     assert loaded["embed_device"] == "cpu"
     assert loaded["vector_backend"] == "sqlite"
     assert loaded["eval_framework"] == "ragas"
+    assert loaded["inference_backend"] == "ollama"
+    assert loaded["colibri_model"] == "glm-5.2-colibri"
+    assert loaded["colibri_base_url"] == "http://127.0.0.1:8000/v1"
     defaults = load_knowledge_config({}, home=Path("/tmp/aie-home-not-used"))
     assert "AI-E-Data" not in str(defaults.memory_dir)
 

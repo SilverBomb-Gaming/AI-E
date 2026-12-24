@@ -1,7 +1,7 @@
 """The only command builder for model calls.
 
-``gpu_guard run`` is the parent process. The Ollama client is a child
-after ``--``. This module does not open a socket.
+``gpu_guard run`` is the parent process. The Ollama or Colibri client is a
+child after ``--``. This module does not open a socket.
 """
 
 from __future__ import annotations
@@ -15,7 +15,10 @@ from typing import Callable, Mapping, Sequence
 from .config import (
     DEFAULT_JOB_TYPE,
     KnowledgeConfigError,
+    colibri_base_url,
+    colibri_model_id,
     config_path_from_env,
+    inference_backend,
     ollama_base_url,
     read_config_file,
 )
@@ -53,6 +56,9 @@ class GuardSettings:
     no_wait: bool
     cpu_fallback: bool
     ollama_base_url: str
+    inference_backend: str = "ollama"
+    colibri_base_url: str = "http://127.0.0.1:8000/v1"
+    colibri_model: str = "glm-5.2-colibri"
 
 
 def load_guard_settings(env: Mapping[str, str] | None = None) -> GuardSettings:
@@ -73,6 +79,9 @@ def load_guard_settings(env: Mapping[str, str] | None = None) -> GuardSettings:
         no_wait=_bool(_pick(environ, values, "AIE_GPU_GUARD_NO_WAIT", "gpu_guard_no_wait", "true"), label="no_wait"),
         cpu_fallback=_bool(_pick(environ, values, "AIE_RAG_CPU_FALLBACK", "cpu_fallback", "false"), label="cpu fallback"),
         ollama_base_url=ollama_base_url(environ, values).rstrip("/"),
+        inference_backend=inference_backend(environ, values),
+        colibri_base_url=colibri_base_url(environ, values),
+        colibri_model=colibri_model_id(environ, values),
     )
 
 

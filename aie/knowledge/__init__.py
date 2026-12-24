@@ -1,7 +1,7 @@
 """Local knowledge layer next to the shared memory notes.
 
 Importing this package does not create directories, download models, or
-contact Ollama. The note store in ``aie.memory`` stays the system of record.
+contact Ollama or Colibri. The note store in ``aie.memory`` stays the system of record.
 """
 
 from .config import (

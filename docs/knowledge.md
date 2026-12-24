@@ -21,16 +21,33 @@ export AIE_KNOWLEDGE_CONFIG="$HOME/aie-data/knowledge.toml"
 | Vector store | SQLite FTS5, plus sqlite-vec when that extension loads |
 | Reranker | `BAAI/bge-reranker-v2-m3` (weights are not loaded in this phase) |
 | Loader | Docling, as a separate interpreter, not imported |
-| Answers | Extractive citations until `AIE_RAG_GEN_MODEL` and `AIE_GPU_GUARD_CMD` are set |
+| Answers | Extractive citations until a generation model and `AIE_GPU_GUARD_CMD` are set |
+| Inference backend | `ollama` by default. `AIE_INFERENCE_BACKEND=colibri` selects localhost `coli serve` |
 | Evals | Ragas, local JSON reports. Langfuse is optional and is not contacted |
 
 Non-commercial Jina models are rejected. `jina-embeddings-v2-base-en` stays allowed. Qdrant and pgvector implement the same store interface and do not open a connection in this phase.
 
 ## gpu_guard
 
-`GuardedGenerator` and the memory `GuardedSummarizer` build a `gpu_guard run` command. The Ollama client is the child after `--`. Exit 75 returns the cited passages with `answer_mode: extractive`. `AIE_RAG_CPU_FALLBACK=true` adds `--cpu-fallback` so the guard can run the same request with `num_gpu` 0. This process never calls Ollama because the guard deferred.
+`GuardedGenerator` and the memory `GuardedSummarizer` build a `gpu_guard run` command. The Ollama or Colibri client is the child after `--`. Exit 75 returns the cited passages with `answer_mode: extractive`. `AIE_RAG_CPU_FALLBACK=true` adds `--cpu-fallback` so the guard can run the same Ollama request with `num_gpu` 0. Colibri has no unguarded fallback. This process never calls a local model because the guard deferred.
 
 Memory compaction uses that summarizer when `AIE_MEMORY_SUMMARY_MODEL` is set. With the variable unset, compaction stays extractive and the golden cases do not change. `memory_search` stays keyword search.
+
+## Local inference backends
+
+Ollama is the default. Colibri (`coli serve`) is a swappable localhost backend for GLM-5.2. AI-E does not vendor Colibri, download GLM-5.2 weights, or start `coli serve`. The operator starts the server, then selects it:
+
+```bash
+export AIE_INFERENCE_BACKEND="colibri"
+export AIE_COLIBRI_BASE_URL="http://127.0.0.1:8000/v1"
+export AIE_COLIBRI_MODEL="glm-5.2-colibri"
+export AIE_COLIBRI_BIN="coli"
+export AIE_COLIBRI_MODEL_DIR="$HOME/aie-data/colibri/models"
+export AIE_COLIBRI_CACHE_DIR="$HOME/aie-data/colibri/cache"
+export AIE_GPU_GUARD_CMD="gpu_guard"
+```
+
+The Colibri URL must be loopback (`127.0.0.1`, `localhost`, or `::1`). A remote host is rejected. Knowledge answers and memory compaction both send the Colibri child through `gpu_guard`. A missing guard, exit 75, or a failed call keeps cited passages or the extractive summary.
 
 ## MCP
 
@@ -43,6 +60,6 @@ Memory compaction uses that summarizer when `AIE_MEMORY_SUMMARY_MODEL` is set. W
 ## Checks
 
 ```bash
-python -m pytest tests/test_memory_store.py tests/test_eval_harness.py tests/test_knowledge_config.py tests/test_knowledge_store.py tests/test_knowledge_guard.py
+python -m pytest tests/test_memory_store.py tests/test_eval_harness.py tests/test_knowledge_config.py tests/test_knowledge_store.py tests/test_knowledge_guard.py tests/test_colibri_backend.py
 python -m aie.evals.harness
 ```

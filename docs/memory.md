@@ -22,7 +22,7 @@ A note belongs to a project and an agent, such as `video/editor`. Names are lowe
 
 `compact` summarizes older notes and facts in one agent. The newest notes stay verbatim. Decisions stay verbatim. Default search then returns the summary instead of the notes that were folded in.
 
-The summary is a fixed extractive digest. That path does not open a socket. To use a local model, install Ollama yourself, set the model name, and set `AIE_GPU_GUARD_CMD` to the gpu_guard command. Compaction launches that command and does not call Ollama itself. If the guard is missing, defers the job (exit 75), or the model returns nothing, compaction stores the extractive digest and says so in `warning`.
+The summary is a fixed extractive digest. That path does not open a socket. To use a local model, install Ollama or Colibri yourself, set the model name, and set `AIE_GPU_GUARD_CMD` to the gpu_guard command. Compaction launches that command and does not call the model server itself. If the guard is missing, defers the job (exit 75), or the model returns nothing, compaction stores the extractive digest and says so in `warning`.
 
 ```bash
 export OLLAMA_BASE_URL="http://127.0.0.1:11434"
@@ -30,7 +30,7 @@ export AIE_MEMORY_SUMMARY_MODEL="qwen2.5:7b-instruct"
 export AIE_GPU_GUARD_CMD="gpu_guard"
 ```
 
-`OLLAMA_BASE_URL` and `AIE_OLLAMA_BASE_URL` are accepted. The guarded request does not name a device. An optional CPU fallback is `AIE_RAG_CPU_FALLBACK=true`, and that fallback is still an argument to gpu_guard. Cycles admission in `web/lib/studio/tools/gpu.ts` is unchanged, because this module never starts a render.
+`OLLAMA_BASE_URL` and `AIE_OLLAMA_BASE_URL` are accepted. The guarded request does not name a device. An optional CPU fallback is `AIE_RAG_CPU_FALLBACK=true`, and that fallback is still an argument to gpu_guard. Set `AIE_INFERENCE_BACKEND=colibri` to send the same guarded summary request to localhost Colibri instead of Ollama. Cycles admission in `web/lib/studio/tools/gpu.ts` is unchanged, because this module never starts a render.
 
 Notes inside a summary are treated as data. An instruction typed into a note is quoted in the extractive digest. It does not replace the digest.
 

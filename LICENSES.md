@@ -10,6 +10,8 @@ Code that ships in this repository stays on permissive terms. GPL and AGPL progr
 | --- | --- | --- |
 | SQLite, via Python `sqlite3` | Public domain | Local database file under `AIE_MEMORY_DIR`, `AIE_DATA_ROOT/memory`, or `~/.aie/memory`. FTS5 `bm25()` is part of that library. |
 | Ollama | MIT | Optional external server on the operator's machine. Not imported and not vendored. HTTP runs only inside a child process launched by gpu_guard, and only when a summary or answer model is set. |
+| Colibri (`https://github.com/JustVugg/colibri`) | Apache-2.0 | Optional external process (`coli serve`). Not imported and not vendored. The OpenAI-compatible localhost client runs only as a gpu_guard child when `AIE_INFERENCE_BACKEND=colibri`. |
+| GLM-5.2 (`zai-org/GLM-5.2`) | MIT | Optional model weights for Colibri. Not downloaded and not vendored. |
 | gpu_guard | Internal SilverBomb code | External process (`gpu_guard run`). AI-E does not import it. Exit 75 means the call was deferred. |
 | MCP | Specification only | `python -m aie.memory.mcp_server` speaks JSON-RPC itself. The `mcp` package is not installed. |
 
