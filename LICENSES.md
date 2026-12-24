@@ -17,20 +17,21 @@ Code that ships in this repository stays on permissive terms. GPL and AGPL progr
 
 Promptfoo is MIT and is not a dependency. The golden runner in `aie/evals` is the in-repo check.
 
-## Knowledge layer (phase 1)
+## Knowledge layer (phase 1 and phase 2)
 
-Phase 1 adds interfaces only. None of the libraries below are imported. Model weights are not vendored. GPL and AGPL tools, if one is adopted later, run as an external process or container and are not linked into AI-E. Non-commercial models are excluded: `jinaai/jina-embeddings-v3`, `jinaai/jina-embeddings-v5-text-small`, and `jinaai/jina-reranker-v2-base-multilingual` (CC-BY-NC-4.0). `jinaai/jina-embeddings-v4` is unverified and is excluded until its licence is checked. `jinaai/jina-embeddings-v2-base-en` is Apache-2.0 and is allowed if configured.
+Phase 2 adds in-process ingest, hashing embeddings, lexical rerank, citation fencing, and a recipe store. None of the libraries below are imported. Model weights are not vendored. GPL and AGPL tools, if one is adopted later, run as an external process or container and are not linked into AI-E. Non-commercial models are excluded: `jinaai/jina-embeddings-v3`, `jinaai/jina-embeddings-v5-text-small`, and `jinaai/jina-reranker-v2-base-multilingual` (CC-BY-NC-4.0). `jinaai/jina-embeddings-v4` is unverified and is excluded until its licence is checked. `jinaai/jina-embeddings-v2-base-en` is Apache-2.0 and is allowed if configured.
 
-| Piece | Licence | How phase 1 treats it |
+| Piece | Licence | How phase 2 treats it |
 | --- | --- | --- |
+| Python `hashlib`, `json`, and `sqlite3` | PSF and public domain | Native Markdown, text, JSON, JSONL, and source ingest. Recipe and chunk indexes stay in local SQLite files. |
 | Docling and pypdfium2 | MIT, and BSD-3-Clause / Apache-2.0 for the PDF backend | Separate loader interpreter. Not imported. |
 | Unstructured | Apache-2.0 | Alternate loader, same external-process rule. |
-| BGE `bge-m3`, `bge-small-en-v1.5`, `bge-reranker-v2-m3` | MIT or Apache-2.0 weights | Config defaults. Weights are not downloaded. |
-| FastEmbed and ONNX Runtime | Apache-2.0 and MIT | Intended embedding runtime. Not imported. |
+| BGE `bge-m3`, `bge-small-en-v1.5`, `bge-reranker-v2-m3` | MIT or Apache-2.0 weights | Config defaults and the cross-encoder hook. Weights are not downloaded. |
+| FastEmbed and ONNX Runtime | Apache-2.0 and MIT | Optional later embedding runtime. Not imported. Default runtime is the hashing stand-in. |
 | sqlite-vec | MIT OR Apache-2.0 | Loaded into the knowledge SQLite file when installed. Search still works without it. |
 | Qdrant and qdrant-client | Apache-2.0 | Later HTTP backend. Not contacted and not imported. |
 | pgvector | PostgreSQL licence | Later external database. The Python client is not imported (psycopg is LGPL-3.0-only and is not a dependency). |
-| Ragas | Apache-2.0 | Chosen eval library. Phase 1 writes local JSON only and does not import Ragas. |
+| Ragas | Apache-2.0 | Chosen eval library. The golden harness and local JSON reports do not import Ragas. |
 | Langfuse | MIT core; `ee/` is a separate enterprise licence | Optional later trace store over HTTP. Not contacted. Do not copy `ee/` code. |
 | PyMuPDF | AGPL-3.0 or commercial | Not used. Docling's PDF backend is pypdfium2. |
 

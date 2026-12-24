@@ -31,6 +31,11 @@ def test_defaults_are_local_and_do_not_create_directories(tmp_path: Path) -> Non
     assert config.langfuse_host == ""
     assert config.tracing == "local"
     assert config.cpu_fallback is False
+    assert config.embed_runtime == "hashing"
+    assert config.rerank_runtime == "lexical"
+    assert config.chunk_size == 800
+    assert config.chunk_overlap == 120
+    assert config.context_chars == 4000
     assert config.inference_backend == "ollama"
     assert config.colibri_base_url == "http://127.0.0.1:8000/v1"
     assert config.colibri_model == "glm-5.2-colibri"

@@ -38,7 +38,7 @@ Notes inside a summary are treated as data. An instruction typed into a note is 
 
 `memory_write`, `memory_search`, `memory_forget`, and `memory_compact` use the same function-tool shape as `plan_bounded_request` in `web/lib/aie/spine/tools.ts`. The public demo still exposes only the planner. A hosted page has no local database.
 
-The local MCP server speaks newline JSON-RPC on stdio, with `Content-Length` frames accepted too. No MCP package is installed.
+The local MCP server speaks newline JSON-RPC on stdio, with `Content-Length` frames accepted too. No MCP package is installed. Set `AIE_KNOWLEDGE_MCP=1` to add the knowledge and recipe tools described in [knowledge.md](knowledge.md).
 
 ```bash
 python -m aie.memory.mcp_server

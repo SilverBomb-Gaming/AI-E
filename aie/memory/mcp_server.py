@@ -11,7 +11,8 @@ import os
 import sys
 from typing import Any, BinaryIO
 
-from aie.knowledge.mcp_tools import KNOWLEDGE_MCP_TOOLS, execute_knowledge_tool
+from aie.knowledge.mcp_tools import KNOWLEDGE_MCP_TOOLS, KNOWLEDGE_TOOL_NAMES, execute_knowledge_tool
+from aie.knowledge.runtime import KnowledgeRuntime, open_runtime
 
 from .store import MemoryStore, open_store
 from .summarize import Summarizer, load_summarizer
@@ -28,10 +29,12 @@ class MemoryMcpServer:
         summarizer: Summarizer | None = None,
         *,
         include_knowledge: bool = False,
+        knowledge: KnowledgeRuntime | None = None,
     ) -> None:
         self.store = store
         self.summarizer = summarizer
         self.include_knowledge = include_knowledge
+        self.knowledge = knowledge
 
     def handle(self, message: dict[str, Any]) -> dict[str, Any] | None:
         if not isinstance(message, dict):
@@ -62,8 +65,8 @@ class MemoryMcpServer:
             arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
             if not isinstance(name, str) or not name.strip():
                 return _tool_result(message_id, {"ok": False, "error": "tool name is required", "records": [], "count": 0}, is_error=True)
-            if self.include_knowledge and name.startswith("knowledge_"):
-                payload = execute_knowledge_tool(name, arguments)
+            if self.include_knowledge and name in KNOWLEDGE_TOOL_NAMES:
+                payload = execute_knowledge_tool(name, arguments, runtime=self.knowledge)
             else:
                 payload = execute_memory_tool(name, arguments, store=self.store, summarizer=self.summarizer)
             return _tool_result(message_id, payload, is_error=not payload.get("ok", False))
@@ -91,11 +94,22 @@ def serve_stdio(stdin: BinaryIO, stdout: BinaryIO, server: MemoryMcpServer) -> N
 
 def main() -> int:
     store = open_store()
+    knowledge = None
     try:
-        server = MemoryMcpServer(store, load_summarizer(), include_knowledge=_knowledge_enabled())
+        enabled = _knowledge_enabled()
+        if enabled:
+            knowledge = open_runtime(attach_generator=True)
+        server = MemoryMcpServer(
+            store,
+            load_summarizer(),
+            include_knowledge=enabled,
+            knowledge=knowledge,
+        )
         serve_stdio(sys.stdin.buffer, sys.stdout.buffer, server)
     finally:
         store.close()
+        if knowledge is not None:
+            knowledge.close()
     return 0
 
 

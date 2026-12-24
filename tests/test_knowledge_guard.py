@@ -226,7 +226,13 @@ def test_knowledge_mcp_stub_rejects_endpoints_and_stays_opt_in(tmp_path: Path, m
     enabled = MemoryMcpServer(store, include_knowledge=True)
     names = [item["name"] for item in enabled.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})["result"]["tools"]]  # type: ignore[index]
     assert names[:4] == ["memory_write", "memory_search", "memory_forget", "memory_compact"]
-    assert names[4:] == ["knowledge_search", "knowledge_answer"]
+    assert names[4:] == [
+        "knowledge_search",
+        "knowledge_answer",
+        "knowledge_ingest",
+        "recipe_save",
+        "recipe_search",
+    ]
     rejected = enabled.handle(
         {
             "jsonrpc": "2.0",

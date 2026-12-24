@@ -140,9 +140,11 @@ def test_fastembed_and_reranker_do_not_download(monkeypatch: pytest.MonkeyPatch)
     with pytest.raises(EmbedderUnavailable):
         embedder.embed_query("thumbnail")
     reranker = build_reranker(config)
+    assert reranker.rerank("thumbnail", [], limit=5) == ()
+    blocked = build_reranker(load_knowledge_config({"AIE_RERANK_RUNTIME": "cross-encoder"}))
     with pytest.raises(KnowledgeError):
-        reranker.rerank("thumbnail", [], limit=5)
-    passthrough = build_reranker(load_knowledge_config({"AIE_RERANK_MODEL": ""}))
+        blocked.rerank("thumbnail", [], limit=5)
+    passthrough = build_reranker(load_knowledge_config({"AIE_RERANK_RUNTIME": "passthrough"}))
     assert passthrough.rerank("thumbnail", [], limit=5) == ()
 
 

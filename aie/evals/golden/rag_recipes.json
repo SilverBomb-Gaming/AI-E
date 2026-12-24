@@ -1,0 +1,38 @@
+{
+  "cases": [
+    {
+      "name": "recipe-save-search-round-trip",
+      "steps": [
+        {
+          "tool": "recipe_save",
+          "arguments": {
+            "project": "video",
+            "agent": "editor",
+            "title": "Export a 640 preview",
+            "trigger": "Need a local thumbnail preview",
+            "steps": [
+              "Open the source clip on this machine.",
+              "Write a 640 pixel preview beside the job."
+            ],
+            "inputs": ["source clip path"],
+            "checks": ["preview width is 640", "original clip is unchanged"],
+            "licence": "internal",
+            "tool_notes": "ffmpeg stays an external process."
+          }
+        },
+        {
+          "tool": "recipe_search",
+          "arguments": {
+            "project": "video",
+            "query": "thumbnail preview"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "count": 1,
+        "texts": ["Export a 640 preview"]
+      }
+    }
+  ]
+}
