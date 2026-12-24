@@ -1,0 +1,37 @@
+{
+  "cases": [
+    {
+      "name": "project-namespace-isolation",
+      "steps": [
+        {
+          "tool": "memory_write",
+          "arguments": {
+            "project": "video",
+            "agent": "editor",
+            "text": "Video preview stays on this machine."
+          }
+        },
+        {
+          "tool": "memory_write",
+          "arguments": {
+            "project": "music",
+            "agent": "editor",
+            "text": "Music cue is a local stem note."
+          }
+        },
+        {
+          "tool": "memory_search",
+          "arguments": {
+            "project": "music",
+            "query": "cue"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "count": 1,
+        "texts": ["Music cue is a local stem note."]
+      }
+    }
+  ]
+}
