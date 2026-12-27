@@ -40,7 +40,7 @@ const CONSTITUTION: Record<string, string[]> = {
     "Existing memory, knowledge, operator, and web tests must keep passing.",
   ],
   "Repo map": [
-    "aie/adk — constitution, skills, hooks, subagents, plugins, MCP bridge, teams",
+    "aie/adk — constitution, skills, hooks, subagents, plugins, MCP bridge, teams, live loopback backends",
     "aie/memory — shared local notes and the memory MCP server",
     "aie/knowledge — RAG ingest, hybrid retrieval, recipes, Colibri/Ollama backends",
     "web/ — public demo",
