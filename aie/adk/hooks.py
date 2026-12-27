@@ -283,10 +283,16 @@ def builtin_protect_paths(event: HookEvent, action: Mapping[str, Any]) -> HookOu
         return HookOutcome("protect_paths", "block", f"could not resolve path: {path_text}")
     write_tools = {"write_file", "edit_file", "delete_file"}
     if event.tool and event.tool not in write_tools and not event.tool.startswith("mcp__"):
-        return HookOutcome("protect_paths", "allow")
+        if event.tool != "run_command":
+            return HookOutcome("protect_paths", "allow")
     for root in protected:
         if _is_relative_to(resolved, root):
             return HookOutcome("protect_paths", "block", f"blocked write to protected path: {resolved}")
+    if event.tool == "run_command":
+        command = event.command or str(event.arguments.get("command") or "")
+        for root in protected:
+            if str(root) in command or root.as_posix() in command.replace("\\", "/"):
+                return HookOutcome("protect_paths", "block", f"blocked command targeting protected path: {root}")
     return HookOutcome("protect_paths", "allow")
 
 
@@ -311,6 +317,80 @@ def builtin_auto_lint(event: HookEvent, action: Mapping[str, Any]) -> HookOutcom
     return HookOutcome("auto_lint", "annotate", f"auto-lint failed: {detail}", (f"lint-fail:{path.name}",))
 
 
+def builtin_protect_blocked_roots(event: HookEvent, action: Mapping[str, Any]) -> HookOutcome:
+    """Block writes and deletes under env-configured roots. No drive letter is hardcoded."""
+
+    path_text = event.path or str(event.arguments.get("path") or "")
+    command = event.command or str(event.arguments.get("command") or "")
+    roots = _blocked_roots(action)
+    if not roots:
+        return HookOutcome("protect_blocked_roots", "allow")
+    write_tools = {"write_file", "edit_file", "delete_file", "run_command"}
+    if event.tool and event.tool not in write_tools and not str(event.tool).startswith("mcp__"):
+        return HookOutcome("protect_blocked_roots", "allow")
+    targets: list[Path] = []
+    if path_text:
+        try:
+            target = Path(path_text).expanduser()
+            if not target.is_absolute():
+                target = Path.cwd() / target
+            targets.append(target.resolve())
+        except OSError:
+            return HookOutcome("protect_blocked_roots", "block", f"could not resolve path: {path_text}")
+    haystack = command.replace("\\", "/")
+    for root in roots:
+        for target in targets:
+            if _is_relative_to(target, root):
+                return HookOutcome("protect_blocked_roots", "block", f"blocked write to blocked root: {target}")
+        if haystack and (str(root) in command or root.as_posix() in haystack):
+            return HookOutcome("protect_blocked_roots", "block", f"blocked command targeting blocked root: {root}")
+    return HookOutcome("protect_blocked_roots", "allow")
+
+
+def builtin_preflight_qa(event: HookEvent, action: Mapping[str, Any]) -> HookOutcome:
+    """Session pre-flight: writable ADK home and loopback-only live backends."""
+
+    home = Path(str(action.get("home") or "")).expanduser() if action.get("home") else resolve_aie_home()
+    try:
+        home.mkdir(parents=True, exist_ok=True)
+        probe = home / ".preflight-write"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+    except OSError as exc:
+        return HookOutcome("preflight_qa", "block", f"pre-flight QA failed: ADK home is not writable ({exc})")
+    backend = str(os.environ.get("AIE_ADK_BACKEND") or "mock").strip().lower() or "mock"
+    if backend not in {"", "mock", "scripted"}:
+        try:
+            from .backends import load_backend
+
+            load_backend(backend)
+        except Exception as exc:
+            return HookOutcome("preflight_qa", "block", f"pre-flight QA failed: {exc}")
+    return HookOutcome(
+        "preflight_qa",
+        "annotate",
+        f"pre-flight QA passed for backend {backend}",
+        ("preflight-ok",),
+    )
+
+
+def builtin_audit_capture(event: HookEvent, action: Mapping[str, Any]) -> HookOutcome:
+    home = Path(str(action.get("home") or "")).expanduser() if action.get("home") else resolve_aie_home()
+    log_dir = home / "hooks"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    record = {
+        "event": event.name,
+        "session_id": event.session_id,
+        "tool": event.tool,
+        "path": event.path,
+        "ok": _result_ok(event.result),
+    }
+    log_path = log_dir / "audit.log"
+    with log_path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record, ensure_ascii=True, sort_keys=True) + "\n")
+    return HookOutcome("audit_capture", "annotate", f"audit captured {event.tool or event.name}", ("audit-captured",))
+
+
 def builtin_stop_notify(event: HookEvent, action: Mapping[str, Any]) -> HookOutcome:
     home = Path(str(action.get("home") or "")).expanduser() if action.get("home") else None
     if home is None:
@@ -332,6 +412,9 @@ def builtin_stop_notify(event: HookEvent, action: Mapping[str, Any]) -> HookOutc
 BUILTIN_GUARDRAILS: dict[str, BuiltinFn] = {
     "block_destructive": builtin_block_destructive,
     "protect_paths": builtin_protect_paths,
+    "protect_blocked_roots": builtin_protect_blocked_roots,
+    "preflight_qa": builtin_preflight_qa,
+    "audit_capture": builtin_audit_capture,
     "auto_lint": builtin_auto_lint,
     "stop_notify": builtin_stop_notify,
 }
@@ -345,6 +428,22 @@ def _protected_paths(action: Mapping[str, Any]) -> tuple[Path, ...]:
     env_value = str(os.environ.get("AIE_PROTECTED_PATHS") or "").strip()
     if env_value:
         values.extend(part for part in env_value.split(os.pathsep) if part.strip())
+    return _resolve_roots(values)
+
+
+def _blocked_roots(action: Mapping[str, Any]) -> tuple[Path, ...]:
+    values: list[str] = []
+    configured = action.get("paths") or action.get("roots")
+    if isinstance(configured, list):
+        values.extend(str(item) for item in configured)
+    for key in ("AIE_BLOCKED_ROOTS", "AIE_PROTECTED_DRIVES"):
+        env_value = str(os.environ.get(key) or "").strip()
+        if env_value:
+            values.extend(part for part in env_value.split(os.pathsep) if part.strip())
+    return _resolve_roots(values)
+
+
+def _resolve_roots(values: Sequence[str]) -> tuple[Path, ...]:
     roots = []
     for item in values:
         path = Path(item).expanduser()
@@ -352,6 +451,15 @@ def _protected_paths(action: Mapping[str, Any]) -> tuple[Path, ...]:
             path = Path.cwd() / path
         roots.append(path.resolve())
     return tuple(roots)
+
+
+def _result_ok(result: Any) -> bool | None:
+    if isinstance(result, Mapping):
+        if "ok" in result:
+            return bool(result.get("ok"))
+        if result.get("blocked"):
+            return False
+    return None
 
 
 def _run_command_hook(rule: HookRule, event: HookEvent, *, project: Path) -> HookOutcome:

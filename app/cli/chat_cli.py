@@ -160,7 +160,26 @@ class AiEChatCli:
             self._update_working_context(original_input=stripped, effective_input=f"/file {target}", result=result)
             self._display_result(result)
             return True
+        if lowered == "/adk" or lowered.startswith("/adk "):
+            prompt = stripped[4:].strip() or "status"
+            self._run_adk_prompt(prompt)
+            return True
         return None
+
+    def _run_adk_prompt(self, prompt: str) -> None:
+        from aie.adk.backends import load_backend
+        from aie.adk.runtime import AdkRuntime
+
+        runtime = AdkRuntime(backend=load_backend(), include_mcp=True)
+        try:
+            if prompt == "status":
+                started = runtime.start()
+                self._write(f"ADK session {started['session_id']} ready.")
+                return
+            result = runtime.handle(prompt)
+            self._write(result.reply or "")
+        finally:
+            runtime.close()
 
     def _rewrite_input_from_working_context(self, stripped: str) -> str | None:
         lowered = stripped.lower()
@@ -469,11 +488,40 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--debug-routing", action="store_true", help="Alias for --debug focused on routed CLI diagnostics.")
     parser.add_argument("--chat-id", default="local-cli", help="Session chat id used for local context and confirmation tracking.")
     parser.add_argument("--sender-label", default="local-cli", help="Display label recorded for local requests.")
+    parser.add_argument("--adk", action="store_true", help="Run one Agent Development Kit prompt instead of the operator chat loop.")
+    parser.add_argument("--adk-prompt", default="", help="Prompt for --adk. Existing chat flags stay unchanged.")
+    parser.add_argument("--adk-backend", default="", help="ADK backend for --adk: mock, ollama, colibri, or openai-compatible.")
     return parser
+
+
+def _run_adk_session(*, prompt: str, backend: str, stdout: TextIO | None) -> int:
+    import json
+
+    from aie.adk.backends import load_backend
+    from aie.adk.runtime import AdkRuntime
+
+    runtime = AdkRuntime(backend=load_backend(backend or None), include_mcp=True)
+    try:
+        if not prompt:
+            started = runtime.start()
+            payload = {"ok": True, "session_id": started["session_id"], "skills": started["skills"]}
+        else:
+            result = runtime.handle(prompt)
+            payload = {"ok": not result.blocked, **result.to_dict()}
+    finally:
+        runtime.close()
+    text = json.dumps(payload, indent=2, sort_keys=True, default=str) + "\n"
+    if stdout is None:
+        print(text, end="")
+    else:
+        stdout.write(text)
+    return 0 if payload.get("ok", True) else 1
 
 
 def main(argv: list[str] | None = None, *, stdout: TextIO | None = None) -> int:
     args = build_arg_parser().parse_args(argv)
+    if args.adk:
+        return _run_adk_session(prompt=args.adk_prompt, backend=args.adk_backend, stdout=stdout)
     output = (stdout.write if stdout is not None else None)
 
     def emit(line: str) -> None:

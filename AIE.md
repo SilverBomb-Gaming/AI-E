@@ -19,7 +19,7 @@
 
 ## Repo map
 
-- `aie/adk` — constitution, skills, hooks, subagents, plugins, MCP bridge, teams
+- `aie/adk` — constitution, skills, hooks, subagents, plugins, MCP bridge, teams, live loopback backends
 - `aie/memory` — shared local notes and the memory MCP server
 - `aie/knowledge` — RAG ingest, hybrid retrieval, recipes, Colibri/Ollama backends
 - `app/` — operator console and CLI chat

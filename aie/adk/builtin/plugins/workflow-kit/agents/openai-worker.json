@@ -1,0 +1,9 @@
+{
+  "name": "openai-worker",
+  "description": "Scoped worker for a loopback OpenAI-compatible or Colibri backend.",
+  "system_prompt": "You are openai-worker. Use local tools only. Return a short result. Do not spawn other agents.",
+  "model_profile": "openai-compatible",
+  "tools_allow": ["read_file", "list_dir", "grep", "recipe_search"],
+  "tools_deny": ["write_file", "delete_file", "delegate_subagent", "spawn_team"],
+  "permission_profile": "readonly"
+}

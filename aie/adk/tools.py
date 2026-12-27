@@ -14,7 +14,7 @@ from .permissions import PermissionProfile
 
 ToolFn = Callable[[dict[str, Any]], dict[str, Any]]
 
-WRITE_TOOLS = frozenset({"write_file"})
+WRITE_TOOLS = frozenset({"write_file", "delete_file", "recipe_save"})
 SHELL_TOOLS = frozenset({"run_command"})
 DELEGATE_TOOLS = frozenset({"delegate_subagent", "spawn_team"})
 
@@ -23,10 +23,22 @@ def builtin_tool_schemas() -> list[dict[str, Any]]:
     return [
         _schema("read_file", "Read a UTF-8 file inside the project.", {"path": _str("File path")}, ["path"]),
         _schema("write_file", "Write a UTF-8 file inside the project.", {"path": _str("File path"), "content": _str("File content")}, ["path", "content"]),
+        _schema("delete_file", "Delete a file inside the project.", {"path": _str("File path")}, ["path"]),
         _schema("list_dir", "List a directory inside the project.", {"path": _str("Directory path")}, ["path"]),
         _schema("grep", "Search file text inside the project.", {"pattern": _str("Regex"), "path": _str("Root path")}, ["pattern"]),
         _schema("run_command", "Run a local command in the project.", {"command": _str("Command line")}, ["command"]),
         _schema("recipe_search", "Search the existing local recipe store.", {"project": _str("Project namespace"), "query": _str("Query")}, ["project"]),
+        _schema(
+            "recipe_save",
+            "Save a recipe in the existing local recipe store.",
+            {
+                "project": _str("Project namespace"),
+                "title": _str("Recipe title"),
+                "trigger": _str("When to use the recipe"),
+                "steps": {"type": "array", "items": {"type": "string"}, "description": "Ordered steps"},
+            },
+            ["project", "title", "trigger", "steps"],
+        ),
         _schema("delegate_subagent", "Delegate a task to an isolated subagent.", {"name": _str("Subagent name"), "task": _str("Task")}, ["name", "task"]),
         _schema("spawn_team", "Run an agent team on a goal.", {"goal": _str("Team goal")}, ["goal"]),
         _schema("load_skill", "Load a matched skill by name.", {"name": _str("Skill name")}, ["name"]),
@@ -51,10 +63,12 @@ class ToolRuntime:
         self.handlers: dict[str, ToolFn] = {
             "read_file": self._read_file,
             "write_file": self._write_file,
+            "delete_file": self._delete_file,
             "list_dir": self._list_dir,
             "grep": self._grep,
             "run_command": self._run_command,
             "recipe_search": self._recipe_search,
+            "recipe_save": self._recipe_save,
         }
         if extra_handlers:
             self.handlers.update(extra_handlers)
@@ -135,6 +149,13 @@ class ToolRuntime:
         path.write_text(str(args.get("content") or ""), encoding="utf-8")
         return {"ok": True, "path": str(path), "bytes": path.stat().st_size}
 
+    def _delete_file(self, args: dict[str, Any]) -> dict[str, Any]:
+        path = self._resolve(str(args.get("path") or ""))
+        if not path.is_file():
+            return {"ok": False, "error": f"file not found: {path}"}
+        path.unlink()
+        return {"ok": True, "path": str(path), "deleted": True}
+
     def _list_dir(self, args: dict[str, Any]) -> dict[str, Any]:
         path = self._resolve(str(args.get("path") or "."))
         if not path.is_dir():
@@ -200,6 +221,38 @@ class ToolRuntime:
             return {"ok": True, "recipes": [item.to_dict() for item in recipes], "count": len(recipes)}
         except Exception as exc:
             return {"ok": True, "recipes": [], "count": 0, "warning": str(exc)}
+        finally:
+            if runtime is not None:
+                runtime.close()
+
+    def _recipe_save(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Write to the Phase 2 recipe store. This does not create a second store."""
+
+        project = str(args.get("project") or "default")
+        title = str(args.get("title") or "").strip()
+        trigger = str(args.get("trigger") or "").strip()
+        steps = args.get("steps") or []
+        if isinstance(steps, str):
+            steps = [part.strip() for part in steps.split("\n") if part.strip()]
+        if not title or not trigger or not steps:
+            return {"ok": False, "error": "title, trigger, and steps are required"}
+        try:
+            from aie.knowledge.runtime import open_runtime
+        except Exception as exc:
+            return {"ok": False, "error": f"recipe store unavailable: {exc}"}
+        runtime = None
+        try:
+            runtime = open_runtime()
+            recipe = runtime.recipes.save(
+                project=project,
+                title=title,
+                trigger=trigger,
+                steps=[str(item) for item in steps],
+                agent=str(args.get("agent") or ""),
+            )
+            return {"ok": True, "recipe": recipe.to_dict()}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
         finally:
             if runtime is not None:
                 runtime.close()

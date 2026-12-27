@@ -91,6 +91,8 @@ def load_mcp_configs(
     for path in (*mcp_config_paths(project, env, home=home), *extra_files):
         for item in _read_config(path):
             configs[item.name] = item
+    if _memory_mcp_enabled(env) and "memory" not in configs:
+        configs["memory"] = memory_stdio_config(env)
     return tuple(configs[name] for name in sorted(configs))
 
 
@@ -311,6 +313,43 @@ def mock_stdio_config(name: str = "mock") -> McpServerConfig:
         command=(sys.executable, "-m", "aie.adk.mcp_mock"),
         timeout=8.0,
     )
+
+
+def memory_stdio_config(
+    env: Mapping[str, str] | None = None,
+    *,
+    name: str = "memory",
+    include_knowledge: bool = True,
+) -> McpServerConfig:
+    """Stdio config for the existing ``python -m aie.memory.mcp_server`` process."""
+
+    environ = os.environ if env is None else env
+    child_env: dict[str, str] = {}
+    for key in (
+        "AIE_MEMORY_DIR",
+        "AIE_KNOWLEDGE_DIR",
+        "AIE_DATA_ROOT",
+        "AIE_HOME",
+        "AIE_KNOWLEDGE_CONFIG",
+        "AIE_KNOWLEDGE_MCP",
+    ):
+        value = str(environ.get(key) or "").strip()
+        if value:
+            child_env[key] = value
+    if include_knowledge:
+        child_env["AIE_KNOWLEDGE_MCP"] = child_env.get("AIE_KNOWLEDGE_MCP") or "1"
+    return McpServerConfig(
+        name=name,
+        transport="stdio",
+        command=(sys.executable, "-m", "aie.memory.mcp_server"),
+        timeout=12.0,
+        env=child_env,
+    )
+
+
+def _memory_mcp_enabled(env: Mapping[str, str] | None) -> bool:
+    environ = os.environ if env is None else env
+    return str(environ.get("AIE_ADK_MEMORY_MCP") or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def validate_loopback_url(url: str) -> str:

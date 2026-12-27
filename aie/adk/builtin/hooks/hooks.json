@@ -1,6 +1,13 @@
 {
   "hooks": [
     {
+      "id": "builtin-preflight-qa",
+      "event": "SessionStart",
+      "matcher": { "wildcard": true },
+      "action": { "type": "builtin", "name": "preflight_qa" },
+      "timeout": 3
+    },
+    {
       "id": "builtin-block-destructive",
       "event": "PreToolUse",
       "matcher": { "tool": "run_command" },
@@ -22,11 +29,32 @@
       "timeout": 2
     },
     {
+      "id": "builtin-protect-paths-delete",
+      "event": "PreToolUse",
+      "matcher": { "tool": "delete_file" },
+      "action": { "type": "builtin", "name": "protect_paths" },
+      "timeout": 2
+    },
+    {
+      "id": "builtin-protect-blocked-roots",
+      "event": "PreToolUse",
+      "matcher": { "wildcard": true },
+      "action": { "type": "builtin", "name": "protect_blocked_roots" },
+      "timeout": 2
+    },
+    {
       "id": "builtin-auto-lint",
       "event": "PostToolUse",
       "matcher": { "tool": "write_file", "path_pattern": "*.py" },
       "action": { "type": "builtin", "name": "auto_lint" },
       "timeout": 5
+    },
+    {
+      "id": "builtin-audit-mcp",
+      "event": "PostToolUse",
+      "matcher": { "tool": "mcp__*" },
+      "action": { "type": "builtin", "name": "audit_capture" },
+      "timeout": 2
     },
     {
       "id": "builtin-stop-notify",

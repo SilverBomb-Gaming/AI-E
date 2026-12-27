@@ -11,7 +11,7 @@ from typing import Any
 from .constitution import load_constitution
 from .errors import AdkError
 from .hooks import load_hooks
-from .mcp import McpBridge, load_mcp_configs, mock_stdio_config
+from .mcp import McpBridge, load_mcp_configs, memory_stdio_config, mock_stdio_config
 from .paths import resolve_aie_home
 from .plugins import PluginRegistry, validate_plugin
 from .runtime import AdkRuntime
@@ -26,6 +26,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("status", help="Show resolved ADK paths and loaded layers.")
+    backends = sub.add_parser("backends", help="Show the resolved local model backend.")
+    backends.add_argument("--backend", default="", help="mock, ollama, colibri, or openai-compatible.")
 
     constitution = sub.add_parser("constitution", help="Inspect the always-loaded AIE.md constitution.")
     constitution.add_argument("action", choices=["show"])
@@ -45,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     plugins.add_argument("target", nargs="?", default="")
 
     mcp = sub.add_parser("mcp", help="MCP registry and tool bridge.")
-    mcp.add_argument("action", choices=["list", "tools", "call", "mock-config"])
+    mcp.add_argument("action", choices=["list", "tools", "call", "mock-config", "memory-config"])
     mcp.add_argument("--tool", default="")
     mcp.add_argument("--arguments", default="{}")
 
@@ -56,7 +58,8 @@ def main(argv: list[str] | None = None) -> int:
 
     run = sub.add_parser("run", help="Start a session and handle one prompt.")
     run.add_argument("--prompt", required=True)
-    run.add_argument("--backend", default="mock")
+    run.add_argument("--backend", default="", help="Defaults to AIE_ADK_BACKEND or mock.")
+    run.add_argument("--mcp", action="store_true", help="Enable configured MCP servers for this session.")
 
     command = sub.add_parser("command", help="Run a plugin command by name.")
     command.add_argument("name")
@@ -81,6 +84,8 @@ def main(argv: list[str] | None = None) -> int:
 
 def _dispatch(args: argparse.Namespace, *, project: str | None, env: dict[str, str] | None, home: Path | None) -> dict[str, Any]:
     if args.command == "status":
+        from .backends import describe_backend
+
         runtime = AdkRuntime(project=project, env=env, home=home, include_mcp=False)
         try:
             started = runtime.start()
@@ -92,9 +97,14 @@ def _dispatch(args: argparse.Namespace, *, project: str | None, env: dict[str, s
                 "skill_count": len(started["skills"]),
                 "subagent_count": len(started["subagents"]),
                 "plugin_count": len(started["plugins"]),
+                "backend": describe_backend(env=env),
             }
         finally:
             runtime.close()
+    if args.command == "backends":
+        from .backends import describe_backend
+
+        return {"ok": True, "backend": describe_backend(args.backend or None, env)}
     if args.command == "constitution":
         constitution = load_constitution(project, env, home=home)
         return {"ok": True, **constitution.to_dict(), "prompt": constitution.system_prompt_block()}
@@ -134,6 +144,9 @@ def _dispatch(args: argparse.Namespace, *, project: str | None, env: dict[str, s
         if args.action == "mock-config":
             config = mock_stdio_config()
             return {"ok": True, "server": config.to_dict()}
+        if args.action == "memory-config":
+            config = memory_stdio_config(env)
+            return {"ok": True, "server": config.to_dict()}
         configs = load_mcp_configs(project, env, home=home)
         if args.action == "list":
             return {"ok": True, "servers": [item.to_dict() for item in configs]}
@@ -156,7 +169,13 @@ def _dispatch(args: argparse.Namespace, *, project: str | None, env: dict[str, s
     if args.command == "run":
         from .backends import load_backend
 
-        runtime = AdkRuntime(project=project, env=env, home=home, backend=load_backend(args.backend), include_mcp=False)
+        runtime = AdkRuntime(
+            project=project,
+            env=env,
+            home=home,
+            backend=load_backend(args.backend or None, env),
+            include_mcp=bool(args.mcp),
+        )
         try:
             result = runtime.handle(args.prompt)
             return {"ok": not result.blocked, **result.to_dict()}

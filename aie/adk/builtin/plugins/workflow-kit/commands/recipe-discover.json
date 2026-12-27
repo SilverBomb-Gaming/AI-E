@@ -1,0 +1,5 @@
+{
+  "name": "recipe-discover",
+  "description": "Search the local recipe store for a matching workflow.",
+  "prompt": "Discover a saved local recipe workflow for this request."
+}

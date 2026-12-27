@@ -1,0 +1,9 @@
+{
+  "name": "workflow-kit",
+  "version": "1.0.0",
+  "description": "Portable starter workflows: protected-path hooks, recipe discovery, and pre-flight QA.",
+  "skills": "skills",
+  "agents": "agents",
+  "hooks": "hooks",
+  "commands": "commands"
+}

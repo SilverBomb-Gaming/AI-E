@@ -128,11 +128,12 @@ The public spine is intentionally thin. It reuses the existing `web/` Next.js ap
 
 ## Agent Development Kit
 
-The local ADK lives in `aie/adk`: always-loaded `AIE.md` constitution, on-demand skills, deterministic hooks, isolated subagents, plugins, an MCP client bridge, and agent teams. It is offline by default. Usage, the audit matrix, and the QA checklist are in [docs/AGENT_DEVELOPMENT_KIT.md](docs/AGENT_DEVELOPMENT_KIT.md).
+The local ADK lives in `aie/adk`: always-loaded `AIE.md` constitution, on-demand skills, deterministic hooks, isolated subagents, plugins, an MCP client bridge, and agent teams. It is offline by default. Slice 2 adds live loopback Ollama and OpenAI-compatible/Colibri backends, main CLI wiring, the memory MCP hook bridge, and the `workflow-kit` plugin. Usage, the audit matrix, and the QA checklist are in [docs/AGENT_DEVELOPMENT_KIT.md](docs/AGENT_DEVELOPMENT_KIT.md).
 
 ```bash
 python -m aie.adk status
 python -m aie.adk run --prompt "hello"
+python -m aie adk status
 ```
 
 ## Honest scope
