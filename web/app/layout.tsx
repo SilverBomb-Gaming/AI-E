@@ -16,9 +16,9 @@ const bodyFont = IBM_Plex_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "AI-E | Bounded plans for game-dev requests",
+  title: "AI-E | Live demo of the current local architecture",
   description:
-    "Public AI-E spine: chat plus a real planner tool that turns messy game-dev intent into a review-gated plan. Demo mode works without private keys.",
+    "Hosted AI-E demo: bounded planner, session memory, hybrid knowledge search, and a mock Agent Development Kit. No GPU or paid API required.",
   icons: {
     icon: "/favicon.svg",
   },

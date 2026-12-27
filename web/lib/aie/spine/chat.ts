@@ -30,7 +30,7 @@ function formatPlanReply(plan: BoundedPlan, mode: ChatResponse["mode"]): string 
 
 function helpReply(mode: ChatResponse["mode"]): string {
   return [
-    "This is the public AI-E spine: a chat UI plus one real agent tool.",
+    "This is the AI-E live demo: a chat UI plus one real agent tool.",
     "The tool is `plan_bounded_request`. It turns a game-dev request into a bounded, review-gated plan.",
     "It does not launch Unity, edit scenes, or apply patches. That local operator stack is separate.",
     "",

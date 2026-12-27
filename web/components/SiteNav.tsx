@@ -1,10 +1,7 @@
 import Link from "next/link";
 
 const links = [
-  { href: "/", label: "Demo" },
-  { href: "/studio", label: "Studio" },
-  { href: "/analyze", label: "Unity analysis" },
-  { href: "/upgrade", label: "Premium preview" },
+  { href: "/", label: "Live demo" },
 ] as const;
 
 export function SiteNav({ current }: { current: "demo" | "studio" | "analyze" | "upgrade" }) {
@@ -14,26 +11,19 @@ export function SiteNav({ current }: { current: "demo" | "studio" | "analyze" | 
         AI-E
       </Link>
       <nav className="flex flex-wrap justify-end gap-2 text-sm font-semibold">
-        {links.map((link) => {
-          const active =
-            (current === "demo" && link.href === "/") ||
-            (current === "studio" && link.href === "/studio") ||
-            (current === "analyze" && link.href === "/analyze") ||
-            (current === "upgrade" && link.href === "/upgrade");
-          return (
-            <Link
-              key={link.href}
-              href={link.href}
-              className={
-                active
-                  ? "rounded-full bg-ink px-4 py-2 text-white"
-                  : "rounded-full border border-ink/10 bg-white/70 px-4 py-2 text-ink transition hover:-translate-y-0.5"
-              }
-            >
-              {link.label}
-            </Link>
-          );
-        })}
+        {links.map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            className={
+              current === "demo"
+                ? "rounded-full bg-ink px-4 py-2 text-white"
+                : "rounded-full border border-ink/10 bg-white/70 px-4 py-2 text-ink transition hover:-translate-y-0.5"
+            }
+          >
+            {link.label}
+          </Link>
+        ))}
       </nav>
     </header>
   );

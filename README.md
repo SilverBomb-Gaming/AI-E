@@ -2,13 +2,13 @@
 
 AI-E turns a messy game-development request into a **bounded, reviewable plan**. It is built to refuse fake completeness: unsupported engines, scene mutation, and autonomous "just ship it" asks are blocked in the open instead of guessed through.
 
-This repository now has a **public spine** you can run in a browser: chat + one real agent tool. That is the demoable product surface. The Windows operator console and Unity sandbox runtime still exist locally; they are not what this public page claims to be.
+This repository now has a **hosted live demo** you can run in a browser: bounded planning, session memory, hybrid knowledge search, and a mock Agent Development Kit loop. That is the demoable product surface. The Windows operator console, Unity sandbox runtime, and local Studio workstation still exist locally; they are not what the public Vercel page claims to be.
 
 ![AI-E public spine after running the planner tool](docs/screenshots/demo-chat.png)
 
 ## What the public demo does
 
-The homepage is a chat UI backed by `plan_bounded_request`.
+The homepage is one live demo of the current architecture. The planner tab is a chat UI backed by `plan_bounded_request`. Memory, Knowledge, and Agent kit run portable session demos of the same contracts with no GPU and no paid API.
 
 That tool is a local Constraint Router slice. It:
 
@@ -27,11 +27,11 @@ Demo mode is the default. It works with no API keys. If `OPENAI_API_KEY` is set,
 4. Click **Make a Godot inventory system** and confirm an honest `unsupported_target` result.
 5. Click **Autonomously edit Unity scenes and ship the build** and confirm a `blocked_unsafe` result.
 
-The Unity issue-analysis form still lives at `/analyze`. It is a separate first-pass diagnosis surface, not the full local agent.
+On the hosted Vercel site, older routes such as `/analyze`, `/result`, `/upgrade`, and `/studio` redirect to the live demo. Those local surfaces still run from `npm run dev` on a workstation.
 
 ## AI-E Studio
 
-`/studio` is the Pro Studio Workstation: Watch List review, the bot team, a persistent agent dock, and the local render queue. It shares one token set in `web/design-system/` so themes can change without rewriting components. Guide Me, Take Over, and Background are available from the dock. With no API key, chat and Command use the same local `plan_bounded_request` tool as the public spine.
+`/studio` is the local Pro Studio Workstation: Watch List review, the bot team, a persistent agent dock, and the local render queue. It is a workstation tool, not part of the hosted Vercel demo. It shares one token set in `web/design-system/` so themes can change without rewriting components. Guide Me, Take Over, and Background are available from the dock. With no API key, chat and Command use the same local `plan_bounded_request` tool as the public planner.
 
 Open [http://127.0.0.1:3000/studio](http://127.0.0.1:3000/studio) after `npm run dev` in `web/`. Tokens, themes, and how to add a workspace or bot are documented in [docs/design-system.md](docs/design-system.md).
 
@@ -120,11 +120,15 @@ Browser chat
         -> apply constraint rules
         -> return a review-gated plan (never executes Unity)
 
-/analyze remains a separate Unity diagnosis form.
+Hosted demo tabs also call /api/demo/memory, /api/demo/knowledge, and /api/demo/adk.
+Those routes keep session state in the browser and run portable TypeScript demos of memory, retrieval, and the mock ADK loop.
+
+Local /studio and /analyze still exist for workstation use.
+On Vercel they redirect to the live demo.
 aie/ and app/ remain the local planner / operator / sandbox stack.
 ```
 
-The public spine is intentionally thin. It reuses the existing `web/` Next.js app instead of inventing a parallel frontend.
+The hosted demo stays portable. It reuses the existing `web/` Next.js app instead of inventing a parallel frontend.
 
 ## Agent Development Kit
 
@@ -140,11 +144,11 @@ python -m aie adk status
 
 **Shipped here**
 
-- Public chat UI
-- AI-E Studio workstation at `/studio` (design tokens, Watch List, bot dock, local queue)
-- One working tool: `plan_bounded_request`
+- Hosted live demo: planner, session memory, knowledge retrieval, and mock ADK
+- One working public tool: `plan_bounded_request`
 - Demo mode with no private keys
 - Optional live LLM path
+- Local AI-E Studio workstation at `/studio` when running `web/` on a workstation
 - Deploy config for Vercel and Docker
 
 **Not shipped here, and not claimed by the demo**
