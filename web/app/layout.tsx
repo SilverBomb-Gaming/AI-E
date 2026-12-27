@@ -16,9 +16,9 @@ const bodyFont = IBM_Plex_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "AI-E | Live demo of the current local architecture",
+  title: "AI-E | Live sample of local-first AI systems engineering",
   description:
-    "Hosted AI-E demo: bounded planner, session memory, hybrid knowledge search, and a mock Agent Development Kit. No GPU or paid API required.",
+    "Interactive AI-E sample: 5-layer Agent Development Kit, deterministic safety hooks, verifiable citations, session memory, and bounded multi-agent orchestration. Zero paid cloud APIs.",
   icons: {
     icon: "/favicon.svg",
   },
@@ -26,8 +26,15 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
-      <body className={`${headingFont.variable} ${bodyFont.variable} min-h-screen bg-mesh text-ink antialiased`}>
+    <html lang="en" data-theme="dark">
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var t=localStorage.getItem("aie-demo-theme");if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;}}catch(e){}`,
+          }}
+        />
+      </head>
+      <body className={`${headingFont.variable} ${bodyFont.variable} min-h-screen antialiased`}>
         {children}
       </body>
     </html>
