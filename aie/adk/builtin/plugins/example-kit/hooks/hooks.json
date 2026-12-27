@@ -1,0 +1,12 @@
+{
+  "hooks": [
+    {
+      "id": "example-kit-annotate-session",
+      "event": "SessionStart",
+      "matcher": { "wildcard": true },
+      "action": { "type": "builtin", "name": "stop_notify", "message": "example-kit session start" },
+      "enabled": true,
+      "timeout": 2
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "name": "hello",
+  "description": "Say that the example-kit plugin command ran.",
+  "prompt": "Confirm the example-kit plugin command is available."
+}

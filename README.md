@@ -126,6 +126,15 @@ aie/ and app/ remain the local planner / operator / sandbox stack.
 
 The public spine is intentionally thin. It reuses the existing `web/` Next.js app instead of inventing a parallel frontend.
 
+## Agent Development Kit
+
+The local ADK lives in `aie/adk`: always-loaded `AIE.md` constitution, on-demand skills, deterministic hooks, isolated subagents, plugins, an MCP client bridge, and agent teams. It is offline by default. Usage, the audit matrix, and the QA checklist are in [docs/AGENT_DEVELOPMENT_KIT.md](docs/AGENT_DEVELOPMENT_KIT.md).
+
+```bash
+python -m aie.adk status
+python -m aie.adk run --prompt "hello"
+```
+
 ## Honest scope
 
 **Shipped here**

@@ -1,0 +1,9 @@
+{
+  "name": "kit-explorer",
+  "description": "Plugin explorer that lists the project tree.",
+  "system_prompt": "You are kit-explorer. List files and return a short map. Do not write.",
+  "model_profile": "mock",
+  "tools_allow": ["list_dir", "read_file"],
+  "tools_deny": ["write_file", "delegate_subagent"],
+  "permission_profile": "readonly"
+}
