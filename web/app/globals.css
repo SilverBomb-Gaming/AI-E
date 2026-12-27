@@ -49,6 +49,12 @@ html {
   scroll-behavior: smooth;
 }
 
+html.chat-app,
+body.chat-app {
+  height: 100dvh;
+  overflow: hidden;
+}
+
 body {
   margin: 0;
   font-family: var(--font-body);

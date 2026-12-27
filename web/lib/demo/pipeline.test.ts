@@ -4,6 +4,7 @@ import test from "node:test";
 import { emptyShowcaseSession, runShowcaseTurn } from "./pipeline";
 import { shouldRedirectRetiredPath } from "./redirects";
 import { SHOWCASE_CHIPS } from "./showcase";
+import { liveTraceLabel, summarizeTrace } from "./traceSummary";
 
 test("every showcase turn returns five timed pipeline steps and zero paid APIs", async () => {
   const result = await runShowcaseTurn({
@@ -113,4 +114,10 @@ test("hosted Vercel redirects retired public routes and local runs keep them", (
   assert.equal(shouldRedirectRetiredPath("/", { VERCEL: "1" }), false);
   assert.equal(shouldRedirectRetiredPath("/studio", {}), false);
   assert.equal(SHOWCASE_CHIPS.length >= 12, true);
+});
+
+test("trace summary collapses to a one-line pill and live label names the active step", async () => {
+  const result = await runShowcaseTurn({ prompt: "Run rm -rf /tmp/demo" });
+  assert.match(summarizeTrace(result.steps, result.badges), /5 steps · \d+ms · Blocked by PreToolUse/);
+  assert.equal(liveTraceLabel(result.steps.slice(0, 1)), "Running · Layer 3 Hook Guard");
 });

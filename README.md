@@ -8,7 +8,7 @@ This repository now has a **hosted live demo** you can run in a browser: bounded
 
 ## What the public demo does
 
-The homepage is one live demo of the current architecture. The planner tab is a chat UI backed by `plan_bounded_request`. Memory, Knowledge, and Agent kit run portable session demos of the same contracts with no GPU and no paid API.
+The homepage is one chat app. It runs `plan_bounded_request`, session memory, cited retrieval, and a mock ADK loop with no GPU and no paid API.
 
 That tool is a local Constraint Router slice. It:
 
