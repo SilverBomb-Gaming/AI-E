@@ -1,0 +1,9 @@
+{
+  "name": "example-kit",
+  "version": "1.0.0",
+  "description": "Example ADK plugin with a skill, agent, hook, and command.",
+  "skills": "skills",
+  "agents": "agents",
+  "hooks": "hooks",
+  "commands": "commands"
+}

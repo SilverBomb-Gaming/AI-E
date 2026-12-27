@@ -1,0 +1,10 @@
+{
+  "servers": [
+    {
+      "name": "mock",
+      "transport": "stdio",
+      "command": ["python", "-m", "aie.adk.mcp_mock"],
+      "enabled": true
+    }
+  ]
+}

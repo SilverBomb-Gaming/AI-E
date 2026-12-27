@@ -1,0 +1,46 @@
+{
+  "hooks": [
+    {
+      "id": "builtin-block-destructive",
+      "event": "PreToolUse",
+      "matcher": { "tool": "run_command" },
+      "action": { "type": "builtin", "name": "block_destructive" },
+      "timeout": 2
+    },
+    {
+      "id": "builtin-block-destructive-mcp",
+      "event": "PreToolUse",
+      "matcher": { "tool": "mcp__*" },
+      "action": { "type": "builtin", "name": "block_destructive" },
+      "timeout": 2
+    },
+    {
+      "id": "builtin-protect-paths",
+      "event": "PreToolUse",
+      "matcher": { "tool": "write_file" },
+      "action": { "type": "builtin", "name": "protect_paths" },
+      "timeout": 2
+    },
+    {
+      "id": "builtin-auto-lint",
+      "event": "PostToolUse",
+      "matcher": { "tool": "write_file", "path_pattern": "*.py" },
+      "action": { "type": "builtin", "name": "auto_lint" },
+      "timeout": 5
+    },
+    {
+      "id": "builtin-stop-notify",
+      "event": "Stop",
+      "matcher": { "wildcard": true },
+      "action": { "type": "builtin", "name": "stop_notify" },
+      "timeout": 2
+    },
+    {
+      "id": "builtin-subagent-stop-notify",
+      "event": "SubagentStop",
+      "matcher": { "wildcard": true },
+      "action": { "type": "builtin", "name": "stop_notify", "message": "subagent stopped" },
+      "timeout": 2
+    }
+  ]
+}
