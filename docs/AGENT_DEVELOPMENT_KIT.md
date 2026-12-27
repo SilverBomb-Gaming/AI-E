@@ -2,7 +2,9 @@
 
 AI-E now has a local Agent Development Kit (ADK) in `aie/adk`. It adds five layers and two side rails on top of the runtime that already shipped: shared memory, RAG Phase 1 and Phase 2, the local recipe store, the Colibri/Ollama backends, the operator CLI, and the public planner.
 
-The default path is offline. `python -m aie.adk run --prompt "..."` uses the deterministic mock backend. Ollama and Colibri stay optional loopback backends. No paid API is required.
+The default path is offline. `python -m aie.adk run --prompt "..."` uses the deterministic mock backend. Ollama and OpenAI-compatible local servers (including Colibri) stay optional loopback backends. No paid API is required.
+
+Slice 2 wires those live backends into the ADK loop, the main local CLI, the existing memory MCP server, and a portable starter workflow plugin.
 
 ## 1. Audit matrix (`main` before this change)
 
@@ -17,10 +19,10 @@ Inspected `main` at the merge of PR #18, including PR #15 (RAG Phase 1), PR #17 
 | Layer 5 Plugins | No plugin manifest or registry. | No install/enable/load lifecycle. | `aie-plugin.json` / `plugin.json`, local registry under `$AIE_HOME/plugins`, CLI + Python API. Enabled plugins wire skills, agents, hooks, and commands into Layers 2-4. |
 | MCP | `python -m aie.memory.mcp_server` is an MCP **server** for memory (and optional knowledge tools). Roadmap milestone 8 was still planned. | No MCP **client** registry or tool bridge into an agent loop. | Side Rail A: stdio and HTTP/SSE configs, namespaced tools `mcp__<server>__<tool>`, Layer 3 hooks on every MCP call. Loopback-only HTTP. Mock stdio server for offline tests. |
 | Agent Teams | Studio bot team chat and coordinator bot. | No ADK mailbox, parallel Layer 4 workers, or lead orchestration. | Side Rail B: `AgentTeam`, inbox/mailbox, parallel workers, shared permission boundary, same recursion guard. |
-| Agent loop / CLI | Public spine calls `plan_bounded_request`. Operator CLI is `app/cli/chat_cli.py`. Memory CLI is `python -m aie.memory`. | No ADK session loop. | `AdkRuntime` + `python -m aie.adk`. Existing CLIs are unchanged. |
+| Agent loop / CLI | Public spine calls `plan_bounded_request`. Operator CLI is `app/cli/chat_cli.py`. Memory CLI is `python -m aie.memory`. | No ADK session loop. | `AdkRuntime` + `python -m aie.adk`. Slice 2 also adds `python -m aie adk` and operator `--adk` / `/adk` without changing existing chat flags. |
 | Config / paths | `AIE_DATA_ROOT`, `AIE_MEMORY_DIR`, `AIE_KNOWLEDGE_DIR`. | No `AIE_HOME`. | `AIE_HOME` for constitution, skills, plugins, hooks, MCP, teams. Falls back to `AIE_DATA_ROOT`, then `~/.aie`. |
-| Tool runner | Operator `capability_executor` and spine planner tool. | No ADK tool runner with hooks. | `aie.adk.tools.ToolRuntime` for read/write/list/grep/command/recipe/delegate/MCP. |
-| Backends | Ollama adapter, knowledge Ollama/Colibri through gpu_guard. | No ADK model profile. | Mock (default), optional loopback Ollama and Colibri. |
+| Tool runner | Operator `capability_executor` and spine planner tool. | No ADK tool runner with hooks. | `aie.adk.tools.ToolRuntime` for read/write/delete/list/grep/command/recipe/delegate/MCP. |
+| Backends | Ollama adapter, knowledge Ollama/Colibri through gpu_guard. | No ADK model profile. | Mock (default), live loopback Ollama `/api/chat`, and OpenAI-compatible `/v1/chat/completions` for Colibri. |
 
 Existing contracts stay in place: public demo still exposes only the planner, memory MCP still serves memory tools, recipes stay in `recipes.sqlite3`, and Colibri remains a guarded localhost backend.
 
@@ -33,7 +35,7 @@ Session start
   -> Layer 3 SessionStart hooks
   -> user request
        -> Layer 2 skill match (inline load or fork)
-       -> model turn (mock / Ollama / Colibri)
+       -> model turn (mock / Ollama / OpenAI-compatible / Colibri)
        -> Layer 3 PreToolUse
        -> tool / MCP / subagent / team
        -> Layer 3 PostToolUse
@@ -46,10 +48,14 @@ Session start
 | --- | --- |
 | `AIE_HOME` | ADK home. Constitution, skills, plugins, hooks, MCP config, team state. |
 | `AIE_DATA_ROOT` | Used as ADK home when `AIE_HOME` is unset. |
-| `AIE_KNOWLEDGE_DIR` | Existing knowledge + recipe store. `recipe_search` reads this. |
-| `AIE_PROTECTED_PATHS` | Extra write-block roots for the protect-paths hook (`os.pathsep` separated). |
-| `AIE_ADK_BACKEND` | `mock` (default), `ollama`, or `colibri`. |
-| `AIE_ADK_MODEL` | Optional Ollama model name. |
+| `AIE_KNOWLEDGE_DIR` | Existing knowledge + recipe store. `recipe_search` / `recipe_save` use this. |
+| `AIE_PROTECTED_PATHS` | Extra write/delete-block roots for the protect-paths hook (`os.pathsep` separated). |
+| `AIE_BLOCKED_ROOTS` | Extra blocked write roots. Alias: `AIE_PROTECTED_DRIVES`. No drive letter is hardcoded. |
+| `AIE_ADK_BACKEND` | `mock` (default), `ollama`, `colibri`, or `openai-compatible`. |
+| `AIE_ADK_MODEL` | Optional model name for the selected live backend. |
+| `OLLAMA_HOST` / `OLLAMA_BASE_URL` / `AIE_OLLAMA_BASE_URL` | Loopback Ollama URL. Default `http://127.0.0.1:11434`. |
+| `AIE_COLIBRI_BASE_URL` / `AIE_ADK_OPENAI_BASE_URL` | Loopback OpenAI-compatible URL. Default `http://127.0.0.1:8000/v1`. |
+| `AIE_ADK_MEMORY_MCP` | Set to `1` to attach the existing memory MCP server over stdio. |
 
 No source file in `aie/adk` hardcodes a drive letter, machine name, or GPU model. Point `AIE_HOME` at any writable folder, including a non-OS data drive.
 
@@ -141,10 +147,13 @@ The existing memory MCP **server** is unchanged. This rail is the **client** bri
 
 ```bash
 python -m aie.adk mcp mock-config
+python -m aie.adk mcp memory-config
 python -m aie.adk mcp list
 python -m aie.adk mcp tools
 python -m aie.adk mcp call --tool mcp__mock__ping --arguments "{}"
 ```
+
+Set `AIE_ADK_MEMORY_MCP=1` or copy the memory server from `mcp.example.json` to call `mcp__memory__memory_write` and the other existing memory tools. Knowledge tools appear when `AIE_KNOWLEDGE_MCP=1`. Every MCP call still runs Layer 3 `PreToolUse` and `PostToolUse`.
 
 ### Side Rail B — Agent Teams
 
@@ -158,8 +167,25 @@ python -m aie.adk team run --goal "map and review" --member explorer --member co
 
 ```bash
 python -m aie.adk status
+python -m aie.adk backends
 python -m aie.adk run --prompt "hello from cli"
+python -m aie adk status
+python -m app.cli.chat --adk --adk-prompt "hello from cli"
 ```
+
+Live loopback backends:
+
+```bash
+export AIE_ADK_BACKEND=ollama
+export OLLAMA_HOST=127.0.0.1:11434
+python -m aie.adk run --backend ollama --prompt "hello from ollama"
+
+export AIE_ADK_BACKEND=colibri
+export AIE_COLIBRI_BASE_URL=http://127.0.0.1:8000/v1
+python -m aie.adk run --backend colibri --prompt "hello from colibri"
+```
+
+A remote URL is rejected. Isolated subagents, `context: fork` skills, and Agent Teams inherit a live parent backend when the session is not on mock.
 
 ```python
 from aie.adk.runtime import AdkRuntime
@@ -171,6 +197,38 @@ runtime.close()
 ```
 
 `--home` overrides `AIE_HOME` for one command.
+
+## Slice 2
+
+### Live local backends
+
+`aie.adk.backends` keeps `mock` as the default. `ollama` posts to loopback `/api/chat`. `colibri` and `openai-compatible` post to loopback `/v1/chat/completions`. Tool schemas are sent with the request, and tool calls in the response are executed through the existing hook-aware runner.
+
+### Main CLI
+
+- `python -m aie.adk ...` remains the dedicated ADK CLI.
+- `python -m aie adk ...` dispatches to the same CLI.
+- `python -m aie memory ...` dispatches to the existing memory CLI.
+- Operator chat keeps `--debug`, `--debug-routing`, `--chat-id`, and `--sender-label`. New optional flags are `--adk`, `--adk-prompt`, and `--adk-backend`. Inside chat, `/adk <prompt>` runs one ADK turn.
+
+### Memory MCP bridge
+
+`python -m aie.memory.mcp_server` is unchanged. The ADK client starts that process over stdio, namespaces tools as `mcp__memory__<tool>`, and enforces Layer 3 hooks. Allowed calls write a PostToolUse audit line to `$AIE_HOME/hooks/audit.log`. A PreToolUse deny returns before the server tool runs.
+
+### Starter workflow plugin
+
+```bash
+python -m aie.adk plugins validate aie/adk/builtin/plugins/workflow-kit
+python -m aie.adk plugins install aie/adk/builtin/plugins/workflow-kit
+```
+
+The pack adds:
+
+- Hooks for `AIE_PROTECTED_PATHS`, `AIE_BLOCKED_ROOTS` / `AIE_PROTECTED_DRIVES`, MCP audit, and pre-flight QA
+- Skills and commands for recipe auto-discovery (`recipe_search` / `recipe_save`) and pre-flight QA
+- Worker profiles `mock-worker`, `ollama-worker`, and `openai-worker`
+
+`example-kit` stays available.
 
 ## 3. Hands-on QA checklist (Alfredo)
 
@@ -223,10 +281,32 @@ Run these on a local checkout. Use a throwaway data folder so the OS home direct
     - `python -m pytest tests/test_memory_store.py tests/test_knowledge_phase2.py tests/test_adk_constitution.py tests/test_adk_skills.py tests/test_adk_hooks.py tests/test_adk_subagents.py tests/test_adk_plugins.py tests/test_adk_mcp.py tests/test_adk_teams.py tests/test_adk_runtime.py tests/test_adk_cli.py tests/test_adk_portability.py`
     - `python -m unittest discover -s tests -q`
     - Existing tests must stay green.
+15. Live backend config, still loopback-only.
+    - `python -m aie.adk backends` reports `mock` by default.
+    - Set `OLLAMA_HOST=127.0.0.1:11434` and `python -m aie.adk backends --backend ollama`. The printed URL must stay on loopback.
+    - Set `AIE_COLIBRI_BASE_URL=http://127.0.0.1:8000/v1` and `python -m aie.adk backends --backend colibri`.
+    - A non-loopback URL must fail closed.
+16. Main CLI wiring.
+    - `python -m aie adk status` matches `python -m aie.adk status`.
+    - `python -m app.cli.chat --help` still lists `--debug` and `--chat-id`.
+    - `python -m app.cli.chat --adk --adk-prompt "hello"` returns a mock ADK reply.
+17. Memory MCP hook bridge.
+    - `export AIE_ADK_MEMORY_MCP=1` and point `AIE_MEMORY_DIR` at a throwaway folder.
+    - `python -m aie.adk mcp tools` lists `mcp__memory__memory_write`.
+    - Write a note through `mcp call`, then confirm `$AIE_HOME/hooks/audit.log` recorded the PostToolUse event.
+    - A PreToolUse deny on `mcp__memory__memory_forget` must leave the note searchable.
+18. Workflow kit.
+    - Validate, install, and enable `aie/adk/builtin/plugins/workflow-kit`.
+    - `skills list` includes `recipe-autodiscovery` and `preflight-qa`.
+    - `agents list` includes `mock-worker`, `ollama-worker`, and `openai-worker`.
+    - Set `AIE_PROTECTED_PATHS` to a temp folder and confirm `write_file` / `delete_file` inside it are blocked.
+19. Slice 2 automated checks.
+    - `python -m pytest tests/test_adk_backends.py tests/test_adk_memory_mcp_e2e.py tests/test_adk_workflow_kit.py tests/test_adk_main_cli.py`
 
 ## Checks
 
 ```bash
-python -m pytest tests/test_adk_constitution.py tests/test_adk_skills.py tests/test_adk_hooks.py tests/test_adk_subagents.py tests/test_adk_plugins.py tests/test_adk_mcp.py tests/test_adk_teams.py tests/test_adk_runtime.py tests/test_adk_cli.py tests/test_adk_portability.py
+python -m pytest tests/test_adk_constitution.py tests/test_adk_skills.py tests/test_adk_hooks.py tests/test_adk_subagents.py tests/test_adk_plugins.py tests/test_adk_mcp.py tests/test_adk_teams.py tests/test_adk_runtime.py tests/test_adk_cli.py tests/test_adk_portability.py tests/test_adk_backends.py tests/test_adk_memory_mcp_e2e.py tests/test_adk_workflow_kit.py tests/test_adk_main_cli.py
 python -m aie.adk status
+python -m aie adk status
 ```

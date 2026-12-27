@@ -1,0 +1,5 @@
+{
+  "name": "preflight-qa",
+  "description": "Run the local pre-flight QA check.",
+  "prompt": "Run a local pre-flight QA check before any file mutation."
+}

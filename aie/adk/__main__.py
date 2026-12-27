@@ -5,6 +5,7 @@ Examples::
     python -m aie.adk constitution show
     python -m aie.adk skills list
     python -m aie.adk run --prompt "review this module"
+    python -m aie.adk run --backend ollama --prompt "review this module"
     python -m aie.adk plugins list
 """
 

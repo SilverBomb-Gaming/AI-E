@@ -5,6 +5,15 @@
       "transport": "stdio",
       "command": ["python", "-m", "aie.adk.mcp_mock"],
       "enabled": true
+    },
+    {
+      "name": "memory",
+      "transport": "stdio",
+      "command": ["python", "-m", "aie.memory.mcp_server"],
+      "enabled": true,
+      "env": {
+        "AIE_KNOWLEDGE_MCP": "1"
+      }
     }
   ]
 }

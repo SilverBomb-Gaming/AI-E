@@ -1,0 +1,9 @@
+{
+  "name": "mock-worker",
+  "description": "Offline worker that uses the deterministic mock backend.",
+  "system_prompt": "You are mock-worker. Stay offline. Read local files and return a short result. Do not spawn other agents.",
+  "model_profile": "mock",
+  "tools_allow": ["read_file", "list_dir", "grep", "recipe_search"],
+  "tools_deny": ["write_file", "delete_file", "run_command", "delegate_subagent", "spawn_team"],
+  "permission_profile": "readonly"
+}

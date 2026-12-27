@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
-from .backends import MockBackend, ModelBackend, ModelTurn, load_backend
+from .backends import MockBackend, ModelBackend, load_backend
 from .constitution import Constitution, load_constitution
 from .errors import HookBlocked, RecursionGuardError
 from .hooks import HookEngine, HookEvent, default_engine
@@ -92,6 +92,7 @@ class AdkRuntime:
         )
         self.messages: list[dict[str, Any]] = []
         self.loaded_skills: list[Skill] = []
+        self._mcp_tools: list[Any] = []
         self._started = False
 
     def close(self) -> None:
@@ -143,7 +144,7 @@ class AdkRuntime:
         blocked = False
         try:
             for _ in range(MAX_TOOL_ROUNDS):
-                turn = self.backend.complete(self.messages, [{"name": name} for name in tools.available()])
+                turn = self.backend.complete(self.messages, self._tool_schemas(tools))
                 if turn.tool_calls:
                     for call in turn.tool_calls:
                         name = str(call.get("name") or "")
@@ -236,7 +237,7 @@ class AdkRuntime:
             project=self.project,
             env=self.env,
             home=self.home_override,
-            backend=MockBackend() if spec.model_profile == "mock" else load_backend(spec.model_profile, self.env),
+            backend=self._backend_for_subagent(spec),
             permission_profile=profile.name,
             guard=guard,
             include_mcp=False,
@@ -271,6 +272,7 @@ class AdkRuntime:
                 mcp_tools = list(self.mcp.discover())
             except Exception:
                 mcp_tools = []
+        self._mcp_tools = mcp_tools
         for tool in mcp_tools:
             extra[tool.namespaced] = lambda args, namespaced=tool.namespaced: self.mcp.call(namespaced, args)
         runtime = ToolRuntime(
@@ -286,6 +288,34 @@ class AdkRuntime:
             runtime.allowed = tuple(name for name in runtime.allowed if name not in {"delegate_subagent", "spawn_team"})
             runtime.profile = get_profile(self.profile.name)
         return runtime
+
+    def _backend_for_subagent(self, spec: SubagentSpec) -> ModelBackend:
+        profile = (spec.model_profile or "mock").strip().lower()
+        if profile in {"", "inherit", "session"}:
+            return self.backend
+        if profile == "mock" and getattr(self.backend, "name", "mock") != "mock":
+            return self.backend
+        if profile == "mock":
+            return MockBackend()
+        return load_backend(profile, self.env)
+
+    def _tool_schemas(self, tools: ToolRuntime) -> list[dict[str, Any]]:
+        available = set(tools.available())
+        schemas = [item for item in builtin_tool_schemas() if item.get("name") in available]
+        for tool in self._mcp_tools:
+            if tool.namespaced in available:
+                schemas.append(
+                    {
+                        "name": tool.namespaced,
+                        "description": tool.description,
+                        "parameters": tool.input_schema,
+                    }
+                )
+        known = {str(item.get("name")) for item in schemas}
+        for name in available:
+            if name not in known:
+                schemas.append({"name": name})
+        return schemas
 
     def _load_skill_tool(self, args: dict[str, Any]) -> dict[str, Any]:
         name = str(args.get("name") or "")
