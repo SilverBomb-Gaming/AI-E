@@ -2,17 +2,43 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+:root,
+html[data-theme="dark"] {
   --font-heading: "Space Grotesk", sans-serif;
   --font-body: "IBM Plex Sans", sans-serif;
+  --color-ink: #e8eef8;
+  --color-mist: #182235;
+  --color-sand: #1b2436;
+  --color-coral: #5eead4;
+  --color-ember: #fb7185;
+  --color-ocean: #7dd3fc;
+  --color-slate: #93a4bb;
+  --color-border: rgba(148, 163, 184, 0.18);
+  --color-surface: #101826;
+  --color-surface-2: #162033;
+  --color-page: #0b1220;
+  --color-pass: #34d399;
+  --color-run: #fbbf24;
+  --color-block: #fb7185;
+  --shadow-float: 0 24px 80px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme="light"] {
   --color-ink: #112126;
   --color-mist: #eef7f6;
   --color-sand: #fff6e8;
-  --color-coral: #ff7a59;
+  --color-coral: #0f766e;
   --color-ember: #a8482c;
   --color-ocean: #185c8c;
   --color-slate: #4d6a72;
-  --color-border: rgba(17, 33, 38, 0.08);
+  --color-border: rgba(17, 33, 38, 0.1);
+  --color-surface: #ffffff;
+  --color-surface-2: #f8fafc;
+  --color-page: #f4f7fb;
+  --color-pass: #047857;
+  --color-run: #b45309;
+  --color-block: #be123c;
+  --shadow-float: 0 24px 80px rgba(18, 36, 36, 0.12);
 }
 
 * {
@@ -23,10 +49,17 @@ html {
   scroll-behavior: smooth;
 }
 
+html.chat-app,
+body.chat-app {
+  height: 100dvh;
+  overflow: hidden;
+}
+
 body {
   margin: 0;
   font-family: var(--font-body);
   color: var(--color-ink);
+  background: var(--color-page);
 }
 
 a {
@@ -35,43 +68,23 @@ a {
 }
 
 ::selection {
-  background: rgba(255, 122, 89, 0.24);
+  background: rgba(94, 234, 212, 0.28);
 }
 
 .page-shell {
   position: relative;
   overflow: hidden;
-}
-
-.page-shell::before,
-.page-shell::after {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  border-radius: 9999px;
-  filter: blur(24px);
-}
-
-.page-shell::before {
-  top: -8rem;
-  right: -5rem;
-  width: 18rem;
-  height: 18rem;
-  background: rgba(255, 122, 89, 0.18);
-}
-
-.page-shell::after {
-  bottom: -10rem;
-  left: -4rem;
-  width: 20rem;
-  height: 20rem;
-  background: rgba(24, 92, 140, 0.16);
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at top left, rgba(94, 234, 212, 0.12), transparent 32%),
+    radial-gradient(circle at 85% 12%, rgba(125, 211, 252, 0.12), transparent 28%),
+    var(--color-page);
 }
 
 .glass-card {
-  background: rgba(255, 255, 255, 0.78);
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
   border: 1px solid var(--color-border);
-  backdrop-filter: blur(18px);
+  box-shadow: var(--shadow-float);
 }
 
 .section-label {
@@ -89,4 +102,43 @@ a {
 
 .body-muted {
   color: var(--color-slate);
+}
+
+.status-pill {
+  border-radius: 9999px;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.status-pill[data-status="running"],
+.status-pill[data-status="pending"] {
+  color: var(--color-run);
+  background: color-mix(in srgb, var(--color-run) 16%, transparent);
+}
+
+.status-pill[data-status="passed"] {
+  color: var(--color-pass);
+  background: color-mix(in srgb, var(--color-pass) 16%, transparent);
+}
+
+.status-pill[data-status="blocked"] {
+  color: var(--color-block);
+  background: color-mix(in srgb, var(--color-block) 16%, transparent);
+}
+
+.status-pill[data-status="skipped"] {
+  color: var(--color-slate);
+  background: color-mix(in srgb, var(--color-slate) 14%, transparent);
+}
+
+.user-bubble {
+  background: var(--color-coral);
+  color: #06201c;
+}
+
+html[data-theme="light"] .user-bubble {
+  color: #ffffff;
 }

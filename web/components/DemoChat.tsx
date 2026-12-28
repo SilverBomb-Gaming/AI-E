@@ -73,7 +73,7 @@ export function DemoChat() {
     {
       role: "assistant",
       content:
-        "This is the public AI-E spine. Ask it to plan a game-dev request. It will run `plan_bounded_request` — a real local planner that can also block unsupported work. It will not pretend to edit Unity.",
+        "Ask AI-E to plan a game-dev request. The demo runs plan_bounded_request, a real local planner that can also block unsupported work. It will not pretend to edit Unity.",
     },
   ]);
   const lastMessageRef = useRef<HTMLDivElement>(null);
@@ -160,8 +160,8 @@ export function DemoChat() {
     <section className="glass-card flex h-[44rem] max-h-[80vh] flex-col rounded-[2rem] shadow-float">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink/5 px-5 py-4">
         <div>
-          <p className="section-label">Public spine</p>
-          <h2 className="headline text-2xl font-semibold">Chat + planner tool</h2>
+          <p className="section-label">Planner tool</p>
+          <h2 className="headline text-2xl font-semibold">Chat + plan_bounded_request</h2>
         </div>
         <span className="rounded-full bg-mist px-3 py-1 text-xs font-semibold text-ocean">{modeLabel}</span>
       </div>

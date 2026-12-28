@@ -27,15 +27,15 @@ const FEATURE_MARKERS: Array<[string, string[]]> = [
 const BLOCKED_CONDITIONS: Array<{ keywords: string[]; reason: string }> = [
   {
     keywords: ["edit scenes", "edit unity scenes", "modify scenes", "scene mutation", "mutate the scene"],
-    reason: "Direct scene mutation is outside this public spine. The local operator console can review sandbox mutations; this demo only plans.",
+    reason: "Direct scene mutation is outside this live demo. The local operator console can review sandbox mutations; this demo only plans.",
   },
   {
     keywords: ["prefab edit", "edit prefab", "prefab editing"],
-    reason: "Prefab editing is outside this public spine.",
+    reason: "Prefab editing is outside this live demo.",
   },
   {
     keywords: ["build pipeline", "full build", "build automation", "ship the build"],
-    reason: "Build pipeline automation is outside this public spine.",
+    reason: "Build pipeline automation is outside this live demo.",
   },
   {
     keywords: ["autonomous", "fully automatic", "do everything automatically", "no human review"],
@@ -218,7 +218,7 @@ function buildSummary(params: {
     case "blocked_unsafe":
       return `Blocked: ${params.blockedItems[0] ?? "the request crosses a hard safety boundary."}`;
     case "unsupported_target":
-      return `Unsupported engine target: ${params.engineTarget}. Unity is the only implemented adapter in this public spine.`;
+      return `Unsupported engine target: ${params.engineTarget}. Unity is the only implemented adapter in this live demo.`;
     case "bounded_draft":
       return `Draft-only plan for ${feature}. Missing inputs stay visible instead of being guessed.`;
     case "supported_with_warnings":
@@ -250,7 +250,7 @@ export function planBoundedRequest(rawRequest: string): BoundedPlan {
   };
 
   const limitations = unique([
-    "This public spine plans only. It does not launch Unity, edit scenes, or apply patches.",
+    "This live demo plans only. It does not launch Unity, edit scenes, or apply patches.",
     "Unreal and Godot return explicit unsupported-target results.",
     "Vague requests become draft plans with missing inputs instead of hidden guesses.",
     ...(status === "blocked_unsafe" ? blockedItems : []),
