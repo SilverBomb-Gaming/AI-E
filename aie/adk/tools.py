@@ -10,12 +10,13 @@ from typing import Any, Callable, Mapping, Sequence
 
 from .errors import AdkError, HookBlocked
 from .hooks import DESTRUCTIVE_PATTERNS, HookEngine, HookEvent
+from .jobs import cancel_job, job_logs, job_status, start_job
 from .permissions import PermissionProfile
 
 ToolFn = Callable[[dict[str, Any]], dict[str, Any]]
 
 WRITE_TOOLS = frozenset({"write_file", "delete_file", "recipe_save"})
-SHELL_TOOLS = frozenset({"run_command"})
+SHELL_TOOLS = frozenset({"run_command", "start_job", "cancel_job"})
 DELEGATE_TOOLS = frozenset({"delegate_subagent", "spawn_team"})
 
 
@@ -27,6 +28,20 @@ def builtin_tool_schemas() -> list[dict[str, Any]]:
         _schema("list_dir", "List a directory inside the project.", {"path": _str("Directory path")}, ["path"]),
         _schema("grep", "Search file text inside the project.", {"pattern": _str("Regex"), "path": _str("Root path")}, ["pattern"]),
         _schema("run_command", "Run a local command in the project.", {"command": _str("Command line")}, ["command"]),
+        _schema(
+            "start_job",
+            "Start a detached background job that writes a log and a done marker.",
+            {"command": _str("Command line"), "cwd": _str("Working directory inside the project")},
+            ["command"],
+        ),
+        _schema("job_status", "Poll a detached background job.", {"job_id": _str("Job id")}, ["job_id"]),
+        _schema(
+            "job_logs",
+            "Tail the log of a detached background job.",
+            {"job_id": _str("Job id"), "tail": _str("Number of lines to return")},
+            ["job_id"],
+        ),
+        _schema("cancel_job", "Cancel a detached background job.", {"job_id": _str("Job id")}, ["job_id"]),
         _schema("recipe_search", "Search the existing local recipe store.", {"project": _str("Project namespace"), "query": _str("Query")}, ["project"]),
         _schema(
             "recipe_save",
@@ -67,6 +82,10 @@ class ToolRuntime:
             "list_dir": self._list_dir,
             "grep": self._grep,
             "run_command": self._run_command,
+            "start_job": self._start_job,
+            "job_status": self._job_status,
+            "job_logs": self._job_logs,
+            "cancel_job": self._cancel_job,
             "recipe_search": self._recipe_search,
             "recipe_save": self._recipe_save,
         }
@@ -204,6 +223,60 @@ class ToolRuntime:
             "stdout": (completed.stdout or "")[:8_000],
             "stderr": (completed.stderr or "")[:4_000],
         }
+
+    def _start_job(self, args: dict[str, Any]) -> dict[str, Any]:
+        command = str(args.get("command") or "").strip()
+        if not command:
+            return {"ok": False, "error": "command is required"}
+        cwd_text = str(args.get("cwd") or "").strip()
+        cwd = self._resolve(cwd_text) if cwd_text else self.project
+        if not cwd.is_dir():
+            return {"ok": False, "error": f"job cwd is not a directory: {cwd}"}
+        try:
+            record = start_job(command, cwd=cwd)
+        except AdkError as exc:
+            return {"ok": False, "error": str(exc), "blocked": True}
+        payload = record.to_dict()
+        payload["ok"] = True
+        return payload
+
+    def _job_status(self, args: dict[str, Any]) -> dict[str, Any]:
+        job_id = str(args.get("job_id") or "").strip()
+        if not job_id:
+            return {"ok": False, "error": "job_id is required"}
+        try:
+            record = job_status(job_id)
+        except AdkError as exc:
+            return {"ok": False, "error": str(exc)}
+        payload = record.to_dict()
+        payload["ok"] = True
+        return payload
+
+    def _job_logs(self, args: dict[str, Any]) -> dict[str, Any]:
+        job_id = str(args.get("job_id") or "").strip()
+        if not job_id:
+            return {"ok": False, "error": "job_id is required"}
+        tail_raw = args.get("tail") or 80
+        try:
+            tail = int(tail_raw)
+        except (TypeError, ValueError):
+            tail = 80
+        try:
+            return job_logs(job_id, tail=tail)
+        except AdkError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def _cancel_job(self, args: dict[str, Any]) -> dict[str, Any]:
+        job_id = str(args.get("job_id") or "").strip()
+        if not job_id:
+            return {"ok": False, "error": "job_id is required"}
+        try:
+            record = cancel_job(job_id)
+        except AdkError as exc:
+            return {"ok": False, "error": str(exc)}
+        payload = record.to_dict()
+        payload["ok"] = True
+        return payload
 
     def _recipe_search(self, args: dict[str, Any]) -> dict[str, Any]:
         """Call the Phase 2 recipe store. This does not create a second store."""

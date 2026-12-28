@@ -40,3 +40,16 @@ Checked 2026-12-16 against upstream licence files, PyPI metadata, or Hugging Fac
 ## Tools already documented
 
 Optional local tools, including Sculta (GPL-3.0-or-later, external process only), are listed in [docs/THIRD-PARTY-TOOLS.md](docs/THIRD-PARTY-TOOLS.md).
+
+## code2video-kit
+
+The builtin plugin `aie/adk/builtin/plugins/code2video-kit` adapts the standalone `nano-code2video` skill from `NVlabs/nanolize` at commit `2b8b148`. That skill is Apache-2.0, `Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES`. The plugin ships the Apache-2.0 `LICENSE` text, a `NOTICE` file, and modification notices on adapted files. The nanolize Slurm harness and CMU mocap BVH assets are not included.
+
+| Piece | License | How AI-E uses it |
+| --- | --- | --- |
+| NVlabs/nanolize nano-code2video skill | Apache-2.0 | Adapted into the code2video-kit plugin with attribution. |
+| Blender | GPL-2.0-or-later | Invoke-only external process. Not bundled. |
+| ffmpeg / ffprobe | LGPL or GPL, depending on the build | Invoke-only external process. Not bundled. |
+| playwright-core | Apache-2.0 | Optional installed package for the Three.js capture path. Not vendored. |
+| Three.js | MIT | Optional installed package. Not vendored. |
+| Ollama vision models | Model license varies | Optional loopback critique on `127.0.0.1`. Weights are not downloaded or vendored. |

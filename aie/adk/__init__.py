@@ -7,6 +7,7 @@ create directories, start a model, or open a network socket.
 from .constitution import Constitution, load_constitution
 from .errors import AdkError, HookBlocked, McpError, PluginError, RecursionGuardError
 from .hooks import HookEngine, load_hooks
+from .jobs import cancel_job, job_logs, job_status, poll_job, start_job
 from .mcp import McpBridge, load_mcp_configs
 from .paths import resolve_aie_home
 from .plugins import PluginRegistry, validate_plugin
@@ -37,4 +38,9 @@ __all__ = [
     "match_skills",
     "resolve_aie_home",
     "validate_plugin",
+    "cancel_job",
+    "job_logs",
+    "job_status",
+    "poll_job",
+    "start_job",
 ]

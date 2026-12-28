@@ -1,0 +1,9 @@
+{
+  "name": "code2video-kit",
+  "version": "1.0.0",
+  "description": "Local procedural video kit: portable render driver, detached jobs, ffprobe QA, and optional loopback VLM critique.",
+  "skills": "skills",
+  "agents": "agents",
+  "hooks": "hooks",
+  "commands": "commands"
+}

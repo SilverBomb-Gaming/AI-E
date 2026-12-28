@@ -1,0 +1,25 @@
+{
+  "hooks": [
+    {
+      "id": "code2video-kit-block-destructive-job",
+      "event": "PreToolUse",
+      "matcher": { "tool": "start_job" },
+      "action": { "type": "builtin", "name": "block_destructive" },
+      "timeout": 2
+    },
+    {
+      "id": "code2video-kit-blocked-roots",
+      "event": "PreToolUse",
+      "matcher": { "wildcard": true },
+      "action": { "type": "builtin", "name": "protect_blocked_roots" },
+      "timeout": 2
+    },
+    {
+      "id": "code2video-kit-protect-writes",
+      "event": "PreToolUse",
+      "matcher": { "tool": "write_file" },
+      "action": { "type": "builtin", "name": "protect_paths" },
+      "timeout": 2
+    }
+  ]
+}

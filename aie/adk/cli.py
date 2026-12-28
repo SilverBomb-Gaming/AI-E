@@ -10,9 +10,10 @@ from typing import Any
 
 from .constitution import load_constitution
 from .errors import AdkError
-from .hooks import load_hooks
+from .hooks import HookEvent, default_engine, load_hooks
+from .jobs import cancel_job, job_logs, job_status, list_jobs, poll_job, start_job
 from .mcp import McpBridge, load_mcp_configs, memory_stdio_config, mock_stdio_config
-from .paths import resolve_aie_home
+from .paths import resolve_aie_home, resolve_project_dir
 from .plugins import PluginRegistry, validate_plugin
 from .runtime import AdkRuntime
 from .skills import discover_skills, match_skills
@@ -64,6 +65,14 @@ def main(argv: list[str] | None = None) -> int:
     command = sub.add_parser("command", help="Run a plugin command by name.")
     command.add_argument("name")
     command.add_argument("--prompt", default="")
+
+    jobs = sub.add_parser("jobs", help="Detached background jobs for long local commands.")
+    jobs.add_argument("action", choices=["start", "status", "logs", "cancel", "poll", "list"])
+    jobs.add_argument("--command-line", default="", dest="job_command", help="Command for jobs start.")
+    jobs.add_argument("--id", default="", dest="job_id", help="Job id.")
+    jobs.add_argument("--cwd", default="", help="Working directory for jobs start.")
+    jobs.add_argument("--tail", default="80", help="Line count for jobs logs.")
+    jobs.add_argument("--timeout", default="", help="Seconds for jobs poll.")
 
     args = parser.parse_args(argv)
     project = args.project or None
@@ -181,6 +190,8 @@ def _dispatch(args: argparse.Namespace, *, project: str | None, env: dict[str, s
             return {"ok": not result.blocked, **result.to_dict()}
         finally:
             runtime.close()
+    if args.command == "jobs":
+        return _dispatch_jobs(args, project=project, env=env, home=home)
     if args.command == "command":
         runtime = AdkRuntime(project=project, env=env, home=home, include_mcp=False)
         try:
@@ -194,3 +205,39 @@ def _dispatch(args: argparse.Namespace, *, project: str | None, env: dict[str, s
         finally:
             runtime.close()
     return {"ok": False, "error": "unknown command"}
+
+
+def _dispatch_jobs(
+    args: argparse.Namespace,
+    *,
+    project: str | None,
+    env: dict[str, str] | None,
+    home: Path | None,
+) -> dict[str, Any]:
+    if args.action == "list":
+        return {"ok": True, "jobs": [item.to_dict() for item in list_jobs(env=env, home=home)]}
+    if args.action == "start":
+        command = str(args.job_command or "").strip()
+        if not command:
+            return {"ok": False, "error": "jobs start requires --command-line"}
+        cwd = Path(args.cwd).expanduser() if args.cwd else resolve_project_dir(project)
+        engine = default_engine(project, env, home=home)
+        decision = engine.fire(
+            HookEvent(name="PreToolUse", tool="start_job", command=command, arguments={"command": command})
+        )
+        if decision.blocked:
+            message = decision.outcomes[-1].message if decision.outcomes else "blocked by hook"
+            return {"ok": False, "blocked": True, "error": message}
+        record = start_job(command, cwd=cwd, env=env, home=home)
+        return {"ok": True, "job": record.to_dict()}
+    job_id = str(args.job_id or "").strip()
+    if not job_id:
+        return {"ok": False, "error": "job id is required"}
+    if args.action == "status":
+        return {"ok": True, "job": job_status(job_id, env=env, home=home).to_dict()}
+    if args.action == "logs":
+        return job_logs(job_id, tail=int(args.tail or 80), env=env, home=home)
+    if args.action == "cancel":
+        return {"ok": True, "job": cancel_job(job_id, env=env, home=home).to_dict()}
+    timeout = float(args.timeout) if str(args.timeout or "").strip() else None
+    return {"ok": True, "job": poll_job(job_id, timeout=timeout, env=env, home=home).to_dict()}

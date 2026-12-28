@@ -1,0 +1,5 @@
+{
+  "name": "render-qa",
+  "description": "Run local ffprobe QA and an optional loopback vision critique for a finished render.",
+  "prompt": "Run local render QA: ffprobe checks, a contact sheet, and critique.json if a loopback vision model is available."
+}
