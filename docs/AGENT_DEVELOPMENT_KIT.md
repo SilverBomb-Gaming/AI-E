@@ -230,6 +230,29 @@ The pack adds:
 
 `example-kit` stays available.
 
+### Detached background jobs
+
+`run_command` still defaults to a 15 second timeout. Long local work uses `aie.adk.jobs`:
+
+```bash
+python -m aie.adk jobs start --command-line "python -c \"print('ok')\""
+python -m aie.adk jobs status --id JOB
+python -m aie.adk jobs logs --id JOB
+python -m aie.adk jobs poll --id JOB --timeout 30
+python -m aie.adk jobs cancel --id JOB
+```
+
+Jobs write a log, a PID, and `done.marker` under `$AIE_HOME/jobs` or `AIE_JOBS_DIR`. `start_job` is hook-enforced.
+
+### code2video-kit plugin
+
+Local procedural video lives in `aie/adk/builtin/plugins/code2video-kit`. Details, env vars, license notes, and the hands-on checklist are in [CODE2VIDEO_KIT.md](CODE2VIDEO_KIT.md).
+
+```bash
+python -m aie.adk plugins validate aie/adk/builtin/plugins/code2video-kit
+python -m aie.adk plugins install aie/adk/builtin/plugins/code2video-kit
+```
+
 ## 3. Hands-on QA checklist (Alfredo)
 
 Run these on a local checkout. Use a throwaway data folder so the OS home directory stays clean.
@@ -302,11 +325,14 @@ Run these on a local checkout. Use a throwaway data folder so the OS home direct
     - Set `AIE_PROTECTED_PATHS` to a temp folder and confirm `write_file` / `delete_file` inside it are blocked.
 19. Slice 2 automated checks.
     - `python -m pytest tests/test_adk_backends.py tests/test_adk_memory_mcp_e2e.py tests/test_adk_workflow_kit.py tests/test_adk_main_cli.py`
+20. Detached jobs and code2video-kit.
+    - Follow the numbered checklist in [CODE2VIDEO_KIT.md](CODE2VIDEO_KIT.md).
+    - `python -m pytest tests/test_adk_jobs.py tests/test_adk_code2video_kit.py`
 
 ## Checks
 
 ```bash
-python -m pytest tests/test_adk_constitution.py tests/test_adk_skills.py tests/test_adk_hooks.py tests/test_adk_subagents.py tests/test_adk_plugins.py tests/test_adk_mcp.py tests/test_adk_teams.py tests/test_adk_runtime.py tests/test_adk_cli.py tests/test_adk_portability.py tests/test_adk_backends.py tests/test_adk_memory_mcp_e2e.py tests/test_adk_workflow_kit.py tests/test_adk_main_cli.py
+python -m pytest tests/test_adk_constitution.py tests/test_adk_skills.py tests/test_adk_hooks.py tests/test_adk_subagents.py tests/test_adk_plugins.py tests/test_adk_mcp.py tests/test_adk_teams.py tests/test_adk_runtime.py tests/test_adk_cli.py tests/test_adk_portability.py tests/test_adk_backends.py tests/test_adk_memory_mcp_e2e.py tests/test_adk_workflow_kit.py tests/test_adk_main_cli.py tests/test_adk_jobs.py tests/test_adk_code2video_kit.py
 python -m aie.adk status
 python -m aie adk status
 ```

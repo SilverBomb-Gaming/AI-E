@@ -1,0 +1,31 @@
+AI-E code2video-kit
+==================
+
+This plugin adapts the standalone nano-code2video skill from:
+
+  NVlabs/nanolize
+  https://github.com/NVlabs/nanolize
+  commit 2b8b148
+  Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES
+
+The upstream work is licensed under the Apache License, Version 2.0.
+A copy of that license is in LICENSE in this directory.
+
+Modifications made by AI-E (2026-12-28):
+  - Ported Linux/bash render assumptions to a cross-platform Python driver
+  - Replaced the upstream references/ folder with the ADK reference/ folder
+  - capture.cjs resolves browsers and ffmpeg from environment variables and PATH
+    without the Unix which command, and reads W/H/FPS/DUR from the environment
+  - Scratch and tool caches resolve through AIE_HOME, TEMP, BLENDER_USER_*,
+    PLAYWRIGHT_BROWSERS_PATH, AIE_BLENDER_PATH, AIE_FFMPEG_PATH, and
+    AIE_BROWSER_PATH
+  - Added ffprobe QA, contact-sheet helpers, and an optional loopback-only
+    local vision-model critique that writes critique.json
+  - Long renders use the ADK detached background job runner
+
+This bundle does not include the nanolize Slurm harness, bubblewrap wrappers,
+or CMU mocap BVH assets.
+
+Blender (GPL-2.0-or-later) and ffmpeg (LGPL or GPL, depending on the build)
+are invoke-only external programs. They are not bundled, imported, or copied
+into this plugin.

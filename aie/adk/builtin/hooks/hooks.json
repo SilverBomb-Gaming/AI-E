@@ -15,6 +15,13 @@
       "timeout": 2
     },
     {
+      "id": "builtin-block-destructive-job",
+      "event": "PreToolUse",
+      "matcher": { "tool": "start_job" },
+      "action": { "type": "builtin", "name": "block_destructive" },
+      "timeout": 2
+    },
+    {
       "id": "builtin-block-destructive-mcp",
       "event": "PreToolUse",
       "matcher": { "tool": "mcp__*" },

@@ -160,5 +160,19 @@ def teams_dir(
     return resolve_aie_home(env, home=home) / "teams"
 
 
+def jobs_dir(
+    env: Mapping[str, str] | None = None,
+    *,
+    home: Path | None = None,
+) -> Path:
+    """Detached background jobs live under ADK home, or ``AIE_JOBS_DIR``."""
+
+    environ = _mapping(env)
+    explicit = _present(environ, "AIE_JOBS_DIR")
+    if explicit:
+        return expand_path(explicit, home=home)
+    return resolve_aie_home(env, home=home) / "jobs"
+
+
 def builtin_root() -> Path:
     return Path(__file__).resolve().parent / "builtin"
